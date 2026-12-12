@@ -1,5 +1,6 @@
 //! `{{expr}}` where the shell evaluates a number: arithmetic, subscripts,
-//! the numeric tests of `[[ ... ]]`, assignments to numeric variables.
+//! the numeric tests of `[[ ... ]]`, assignments to numeric variables; and
+//! where it takes the number of a file descriptor, the target of `>&`.
 //!
 //! What a variable holds is evaluated there, so nothing may be passed that
 //! could be more than a number. An interpolation is accepted in such a
@@ -187,6 +188,25 @@ fn places() -> Vec<Place> {
             BASH_AND_ZSH,
         ),
         place("zsh integer", "integer v={{n}}; printf '%s' \"$v\"", some, &["zsh"]),
+        // The target of a duplication: the number of a file descriptor.
+        place(
+            "target of a duplication",
+            "exec 7>&1; printf yes >&{{n}}",
+            |n| (n == 1 || n == 7).then(|| "yes".to_string()),
+            &[],
+        ),
+        place(
+            "target of a duplication of another descriptor",
+            "sh -c 'printf yes >&2' 2>&{{n}}",
+            |n| (n == 1).then(|| "yes".to_string()),
+            &[],
+        ),
+        place(
+            "target of an input duplication",
+            "printf yes | cat <&{{n}}",
+            |n| (n == 0).then(|| "yes".to_string()),
+            &[],
+        ),
     ]
 }
 
@@ -257,6 +277,7 @@ fn what_is_written_for_an_integer() {
         "    arr[{{n}}]=a; arr=([{{n}}]=b); : \"$arr[{{n}}]\"\n",
         "    [[ {{n}} -eq 1 || 2 -lt {{n}} || -t {{n}} ]]\n",
         "    COLUMNS={{width}} LINES={{n}} true; declare -i v={{n}}; let w={{n}}*2 'x = {{n}}'\n",
+        "    : >&{{n}} 2>& {{n}} <&{{n}}\n",
         "    : {{n}} \"{{n}}\" '{{n}}' {{--tag}}\n",
     ));
     if !shells().iter().any(|(shell, _)| *shell == "bash") {
@@ -272,6 +293,7 @@ fn what_is_written_for_an_integer() {
             "[[ \"${__jig_n}\" -eq 1 || 2 -lt \"${__jig_n}\" || -t \"${__jig_n}\" ]]\n",
             "COLUMNS=\"${__jig_width}\" LINES=\"${__jig_n}\" true; declare -i v=\"${__jig_n}\"; ",
             "let w=__jig_n*2 'x = __jig_n'\n",
+            ": >&\"${__jig_n}\" 2>& \"${__jig_n}\" <&\"${__jig_n}\"\n",
             ": \"${__jig_n}\" \"${__jig_n}\" ''\"${__jig_n}\"'' --tag \"${__jig_tag}\"",
         )
     );
@@ -419,6 +441,62 @@ fn every_evaluating_place_still_refuses_what_is_not_an_integer() {
         project(&format!("r(x: int = 1):\n    {place}\n")).load();
         project(&format!("x := 2 + 3\nr:\n    {place}\n")).load();
     }
+}
+
+/// The target of `>&` and `<&` is the number of a file descriptor. Given
+/// anything else after `>&`, bash before 5.3 expands it a second time, so
+/// nothing but an integer is taken there, and only as the whole target.
+#[test]
+fn the_target_of_a_duplication_takes_an_integer_only() {
+    const FILE: &str = "to send the output to a file named by a value, write `>{{...}} 2>&1`";
+    let declarations =
+        ["r(x: string):", "r(x):", "r(x: path):", "r(x: \"1\" | \"2\"):", "x := `echo 2`\nr:", "x := \"2\"\nr:"];
+    for place in
+        ["echo hi >&{{x}}", "echo hi 1>&{{x}}", "echo hi 2>&{{x}}", "echo hi >& {{x}}", "cat <&{{x}}", "exec 3>&{{x}}"]
+    {
+        for declaration in declarations {
+            let problems = project(&format!("{declaration}\n    {place}\n")).load_err();
+            assert_eq!(problems.errors().len(), 1, "{declaration} {place}: {:?}", problems.errors());
+            assert_eq!(
+                problems.errors()[0],
+                "`{{x}}` is in the target of `>&` or `<&`, which is the number of a file descriptor: given anything \
+                 else there, bash before version 5.3 expands it a second time (which can run commands)",
+                "{declaration} {place}"
+            );
+            assert_eq!(problems.only().help(), format!("{TAKES_AN_INTEGER}; {FILE}"), "{declaration} {place}");
+            project(&format!("{declaration}\n    {}\n", place.replace("{{x}}", "{{{x}}}"))).load();
+        }
+        project(&format!("r(x: int = 1):\n    {place}\n")).load();
+        project(&format!("x := 1 + 1\nr:\n    {place}\n")).load();
+    }
+    // Not as a part of the target, in quotes, or by way of a command or
+    // of another expansion, whatever the type.
+    for place in [
+        "echo hi >&\"{{x}}\"",
+        "echo hi >&'{{x}}'",
+        "echo hi >&x{{x}}",
+        "echo hi >&{{x}}-",
+        "echo hi >&{{x}}{{x}}",
+        "echo hi >&$(echo {{x}})",
+        "echo hi >&\"$(echo \"{{x}}\")\"",
+        "echo hi >&${fd:-{{x}}}",
+        "cat <&\"{{x}}\"",
+    ] {
+        for declaration in ["r(x: int = 1):", "r(x: string):"] {
+            let problems = project(&format!("{declaration}\n    {place}\n")).load_err();
+            assert!(!problems.errors().is_empty(), "{declaration} {place}");
+            for error in problems.errors() {
+                assert!(error.contains("is in the target of `>&` or `<&`"), "{declaration} {place}: {error}");
+            }
+            assert!(problems.rendered().contains(&format!("help: {FILE}; for the number of a file descriptor")));
+        }
+    }
+    let problems = project("r(--fd: int = 1):\n    echo hi >&{{--fd}}\n").load_err();
+    assert!(problems.errors()[0].contains("`{{--fd}}` is in the target of `>&` or `<&`"), "{:?}", problems.errors());
+    // The other redirections expand their target once: any value goes there.
+    project("r(x):\n    echo hi >{{x}} 2>&1; echo hi >>{{x}}; echo hi 2>{{x}}; echo hi >&2 >{{x}}; cat <{{x}}\n")
+        .load();
+    project("set shell := [\"bash\", \"-c\"]\nr(x):\n    echo hi &>{{x}}; echo hi &>>{{x}}; cat <<<{{x}}\n").load();
 }
 
 #[test]

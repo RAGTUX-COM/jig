@@ -87,13 +87,18 @@ pub(crate) fn unsafe_place(what: &str, problem: Unsafe, integer: bool) -> (Strin
     const VARIABLE: &str = "assign the value to a shell variable first (`value={{...}}`) and use that";
     const INTEGER: &str = "give the parameter the type `int`, which jig checks, and use its environment \
                            variable there";
+    const FILE: &str = "to send the output to a file named by a value, write `>{{...}} 2>&1`";
     if integer {
         // The same place, and something that can be done about it here.
         let (message, _) = unsafe_place(what, problem, false);
         let help = "an interpolation that is an integer by its type is accepted here: give the parameter the \
                     type `int` (an `int` parameter, an integer literal, `len(...)`, and sums and variables made \
                     of those are integers)";
-        return (message, help.to_string());
+        let help = match problem {
+            Unsafe::DescriptorTarget => format!("{help}; {FILE}"),
+            _ => help.to_string(),
+        };
+        return (message, help);
     }
     let (place, help) = match problem {
         Unsafe::QuotedHeredoc => (
@@ -169,6 +174,14 @@ pub(crate) fn unsafe_place(what: &str, problem: Unsafe, integer: bool) -> (Strin
             "the name of a variable for `export`, `declare`, `unset` or the like, and shells evaluate a \
              subscript in such a name (which can run commands)",
             "write the name itself in the script".to_string(),
+        ),
+        Unsafe::DescriptorTarget => (
+            "in the target of `>&` or `<&`, which is the number of a file descriptor: given anything else \
+             there, bash before version 5.3 expands it a second time (which can run commands)",
+            format!(
+                "{FILE}; for the number of a file descriptor, give the parameter the type `int` and write the \
+                 interpolation as the whole target, unquoted (`>&{{{{...}}}}`)"
+            ),
         ),
         Unsafe::PatternParentheses => (
             "inside the parentheses of a glob pattern, which shells read by rules of their own (zsh runs \

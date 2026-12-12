@@ -12,8 +12,9 @@
 //! zsh's `repeat`), array subscripts and the keys of an array assignment,
 //! the operands of the numeric tests of `[[ ... ]]`, an offset or a length
 //! in `${...}`, what is assigned to a variable that is kept as a number,
-//! the name of a variable given to `export` and its kin, and glob
-//! qualifiers. The lexer must recognise those and refuse them
+//! the name of a variable given to `export` and its kin, glob
+//! qualifiers, and the target of `>&` or `<&` (which bash before 5.3
+//! expands a second time). The lexer must recognise those and refuse them
 //! ([`Unsafe`]), along with the places where a reference would not expand.
 //! Wherever shells may disagree about such a place, or the lexer does not
 //! model a construct, the answer is a refusal, never a guess; from the
@@ -102,6 +103,12 @@ pub(crate) enum Unsafe {
     /// the like (or assigned to a reference made with `declare -n`): shells
     /// evaluate a subscript in it.
     VariableName,
+    /// The target of `>&` or `<&`, which is the number of a file
+    /// descriptor to duplicate (or `-`). Given anything else after `>&`,
+    /// bash before 5.3 takes the word for the name of a file to send
+    /// both outputs to and expands it a second time: a command
+    /// substitution that the value holds is run.
+    DescriptorTarget,
     /// Inside parentheses that are part of a word, as in `*(...)` or
     /// `!(...)`: a glob pattern, which shells read by rules of their own
     /// (zsh runs the text of `(e:...:)` as a command).
@@ -111,8 +118,9 @@ pub(crate) enum Unsafe {
 }
 
 impl Unsafe {
-    /// The shell evaluates what stands here as a number: an integer, and
-    /// nothing else, is safe to pass.
+    /// The shell evaluates what stands here as a number, or expands it
+    /// again unless it is one: an integer, and nothing else, is safe to
+    /// pass.
     fn is_numeric(self) -> bool {
         matches!(
             self,
@@ -121,6 +129,7 @@ impl Unsafe {
                 | Unsafe::ArithmeticTest
                 | Unsafe::RepeatCount
                 | Unsafe::IntegerVariable
+                | Unsafe::DescriptorTarget
         )
     }
 }
@@ -329,6 +338,8 @@ struct Shell {
     prefix: bool,
     /// The next word is the target of a redirection.
     target: bool,
+    /// ...of one that duplicates a file descriptor: `>&` or `<&`.
+    duplicate: bool,
     /// The command being read is `let`: its arguments are arithmetic.
     evaluates: bool,
     /// The command being read is `unset`: its arguments are names.
@@ -378,6 +389,7 @@ impl Shell {
             repeat: false,
             prefix: false,
             target: false,
+            duplicate: false,
             evaluates: false,
             names: false,
             declaring: false,
@@ -428,6 +440,10 @@ struct Frame {
     in_double: bool,
     /// The frame is, or is inside, `$(...)`.
     in_substitution: bool,
+    /// The frame is part of the target of `>&` or `<&`: quoted text in
+    /// that word, or an expansion, the commands of `$(...)` included,
+    /// since what they print is the target.
+    descriptor: bool,
     /// How many `[` of an array subscript are open in this frame.
     subscript: usize,
     /// Where in the stack the shell frame is whose word this frame is part
@@ -447,10 +463,11 @@ impl Frame {
     }
 
     fn with_parent(kind: Kind, parent: Option<&Frame>) -> Frame {
-        let (guard, in_double, in_substitution) = parent.map_or((None, false, false), |p| {
+        let (guard, in_double, in_substitution, descriptor) = parent.map_or((None, false, false, false), |p| {
             // Text inside a subscript is evaluated with the subscript.
             let guard = p.guard.or((p.subscript > 0).then_some(Unsafe::Subscript));
-            (guard, p.in_double, p.in_substitution)
+            let descriptor = p.descriptor || matches!(&p.kind, Kind::Shell(shell) if shell.target && shell.duplicate);
+            (guard, p.in_double, p.in_substitution, descriptor)
         });
         let (subscript, owner) = (0, 0);
         match &kind {
@@ -460,20 +477,37 @@ impl Frame {
                 guard: if shell.substitution { None } else { guard },
                 in_double: false,
                 in_substitution: in_substitution || shell.substitution,
+                descriptor,
                 subscript,
                 owner,
                 kind,
             },
-            Kind::Double { .. } => Frame { guard, in_double: true, in_substitution, subscript, owner, kind },
-            Kind::Single => Frame { guard, in_double, in_substitution, subscript, owner, kind },
-            Kind::Ansi => Frame { guard: Some(Unsafe::AnsiQuotes), in_double, in_substitution, subscript, owner, kind },
+            Kind::Double { .. } => {
+                Frame { guard, in_double: true, in_substitution, descriptor, subscript, owner, kind }
+            }
+            Kind::Single => Frame { guard, in_double, in_substitution, descriptor, subscript, owner, kind },
+            Kind::Ansi => Frame {
+                guard: Some(Unsafe::AnsiQuotes),
+                in_double,
+                in_substitution,
+                descriptor,
+                subscript,
+                owner,
+                kind,
+            },
             Kind::Param { word } => {
                 let guard = if *word { guard } else { Some(Unsafe::ParameterExpansion) };
-                Frame { guard, in_double, in_substitution, subscript, owner, kind }
+                Frame { guard, in_double, in_substitution, descriptor, subscript, owner, kind }
             }
-            Kind::Arith { .. } => {
-                Frame { guard: Some(Unsafe::Arithmetic), in_double, in_substitution, subscript, owner, kind }
-            }
+            Kind::Arith { .. } => Frame {
+                guard: Some(Unsafe::Arithmetic),
+                in_double,
+                in_substitution,
+                descriptor,
+                subscript,
+                owner,
+                kind,
+            },
         }
     }
 }
@@ -634,6 +668,9 @@ impl Lexer {
     }
 
     fn set(&mut self, hole: usize, result: Result<Context, Unsafe>) {
+        // No value but an integer goes into the target of `>&` or `<&`,
+        // however it is quoted there (see `shell` for the integer).
+        let result = if result.is_ok() && self.in_descriptor_target() { Err(Unsafe::DescriptorTarget) } else { result };
         if let Some(slot) = self.out.get_mut(hole)
             && slot.is_none()
         {
@@ -713,6 +750,23 @@ impl Lexer {
             _ => false,
         };
         !assigns
+    }
+
+    /// Whether what is being read is part of the target of `>&` or `<&`.
+    fn in_descriptor_target(&self) -> bool {
+        let top = self.top();
+        top.descriptor || matches!(&top.kind, Kind::Shell(shell) if shell.target && shell.duplicate)
+    }
+
+    /// Whether the hole at the current position is the whole target of a
+    /// redirection: the word starts with it and ends after it.
+    fn is_whole_target(&mut self) -> bool {
+        let ends = match self.peek(1) {
+            None => true,
+            Some(Item::Char(c)) => is_blank(c) || c == '\n' || is_operator(c),
+            Some(Item::Hole(_)) => false,
+        };
+        !self.shell_frame().word.started && ends
     }
 
     /// Whether the hole at the current position is all there is between
@@ -1227,6 +1281,14 @@ impl Lexer {
                         };
                         self.refuse(hole, reason, number);
                     }
+                    (None, None) if self.in_descriptor_target() => {
+                        // The number of a file descriptor, as a word of
+                        // its own; not inside `$(...)`, where it is an
+                        // argument of some command.
+                        let shell = self.shell_frame();
+                        let own = shell.target && shell.duplicate && self.is_whole_target();
+                        self.refuse(hole, Unsafe::DescriptorTarget, own.then_some(Number::Word));
+                    }
                     (None, None) => {
                         let flags = self.word_flags();
                         self.set(hole, Ok(Context::Word(flags)));
@@ -1436,6 +1498,7 @@ impl Lexer {
         // redirection.
         let counted = std::mem::take(&mut shell.repeat);
         let target = std::mem::take(&mut shell.target);
+        shell.duplicate = false;
         // The holes of the word before this one, then of this one.
         let before = std::mem::replace(&mut shell.last_word_holes, std::mem::take(&mut shell.word_holes));
         if shell.double_bracket && BINARY.contains(&shell.last_word.as_str()) {
@@ -1702,11 +1765,14 @@ impl Lexer {
         let shell = self.shell_frame();
         if shell.word.plain && shell.word.text.bytes().all(|b| b.is_ascii_digit()) {
             // A number directly before the operator is a file descriptor,
-            // not a word of the command.
+            // not a word of the command. If it was the target of a
+            // redirection (`>&2<<EOF`), that target is over with it.
             shell.word = Word::default();
+            shell.target = false;
         } else {
             self.end_word();
         }
+        self.shell_frame().duplicate = false;
         if matches!(
             self.shell_frame().cases.last(),
             Some(Case::Subject | Case::ExpectIn | Case::PatternStart | Case::InPattern { .. })
@@ -1732,7 +1798,11 @@ impl Lexer {
                 self.pos += 1;
                 return;
             }
-            Some('&' | '|' | '>') => self.pos += 1,
+            Some('&') => {
+                self.shell_frame().duplicate = true;
+                self.pos += 1;
+            }
+            Some('|' | '>') => self.pos += 1,
             _ => {}
         }
         self.shell_frame().target = true;
@@ -2643,6 +2713,161 @@ mod tests {
         for script in ["arr=([1]=@@)", "arr=([1]=a @@)", "arr=(@@)", "arr=(x @@ [1]=y)", "arr=([$(echo @@)]=v)"] {
             assert_eq!(kind(one(script)), Ok(WORD), "{script}");
         }
+    }
+
+    #[test]
+    fn descriptor_targets() {
+        // The target of `>&` and `<&`, however it is written: bash before
+        // 5.3 expands the target of `>&` again when it is not a number.
+        for script in [
+            "echo hi >&@@",
+            "echo hi 1>&@@",
+            "echo hi 2>&@@",
+            "echo hi >& @@",
+            "echo hi >&\t@@",
+            "echo hi >&\\\n@@",
+            "echo hi >&@@ 2>&1",
+            "echo hi >&@@-",
+            "echo hi >&x@@",
+            "echo hi >&@@x",
+            "echo hi >&\"@@\"",
+            "echo hi >&\"x@@\"",
+            "echo hi >&'@@'",
+            "echo hi >&$\"@@\"",
+            "echo hi >&${u:-@@}",
+            "echo hi >&\"${u:-@@}\"",
+            "echo hi >&${u:-\"@@\"}",
+            "echo hi >&$(echo @@)",
+            "echo hi >&$(echo \"@@\")",
+            "echo hi >&\"$(echo '@@')\"",
+            "echo hi >&$(echo $(echo @@))",
+            "echo hi >&$(cat <@@)",
+            "echo hi >&$(cat <<EOF\n@@\nEOF\n)",
+            "echo hi >&$x@@",
+            "cat <&@@",
+            "cat 0<&@@",
+            "cat <& @@",
+            "cat <&\"@@\"",
+            "cat <&@@-",
+            "exec 3>&@@",
+            "exec {fd}>&@@",
+            "{ echo hi; } >&@@",
+            "(echo hi) >&@@",
+            ">&@@ echo hi",
+            "echo hi | cat >&@@",
+            "echo hi >&2 >&@@",
+            "echo hi >&2>&@@",
+            "x=$(echo hi >&@@)",
+            "echo \"$(echo hi >&@@)\"",
+            "[[ -n x ]] >&@@",
+        ] {
+            assert_eq!(one(script), Err(Unsafe::DescriptorTarget), "{script}");
+        }
+        assert_eq!(kinds("echo hi >&@@@@"), [Err(Unsafe::DescriptorTarget); 2]);
+        assert_eq!(
+            kinds("echo hi >&$(echo @@ \"@@\") @@"),
+            [Err(Unsafe::DescriptorTarget), Err(Unsafe::DescriptorTarget), Ok(WORD)]
+        );
+        // Other reasons come first.
+        assert_eq!(one("echo hi >&\\@@"), Err(Unsafe::AfterBackslash));
+        assert_eq!(one("echo hi >&$@@"), Err(Unsafe::AfterDollar));
+        assert_eq!(one("echo hi >&`echo @@`"), Err(Unsafe::Backquotes));
+        assert_eq!(one("echo hi >&$((@@))"), Err(Unsafe::Arithmetic));
+        assert_eq!(one("echo hi >&${x:@@}"), Err(Unsafe::ParameterExpansion));
+        // The target is one word, and the other redirections expand
+        // theirs once: any value may go there.
+        for script in [
+            "echo hi >&2 @@",
+            "echo hi 2>&1 @@",
+            "echo hi >&2; echo @@",
+            "echo hi >&2\necho @@",
+            "echo hi >&2 | cat @@",
+            "echo hi >&2 && echo @@",
+            "echo hi >&- @@",
+            "echo hi >&$fd @@",
+            "echo hi >&\"$fd\" @@",
+            "echo hi >&$(tty) @@",
+            // (The target is the name of a pipe, not what is written to it.)
+            "echo hi >&<(echo @@)",
+            "echo hi >& >(cat @@)",
+            "(echo hi >&2) @@",
+            "echo hi >&2 >@@",
+            "echo hi >&2>@@",
+            "echo hi >&2 <@@",
+            "echo hi >@@",
+            "echo hi > @@",
+            "echo hi >>@@",
+            "echo hi >|@@",
+            "echo hi 2>@@",
+            "echo hi &>@@",
+            "echo hi &>>@@",
+            "echo hi >@@ 2>&1",
+            "echo hi 2>&1 >@@",
+            "cat <@@",
+            "cat <>@@",
+            "cat <<<@@",
+            "echo hi {fd}>@@",
+            "echo hi |& cat @@",
+            "echo hi & echo @@",
+            "echo hi > &@@",
+        ] {
+            assert_eq!(kind(one(script)), Ok(WORD), "{script}");
+        }
+        assert_eq!(one("echo hi >\"@@\" 2>&1"), Ok(DQ));
+        assert_eq!(one("cat >&2 <<EOF\n@@\nEOF"), Ok(DQ));
+        assert_eq!(one("cat >&2<<EOF\n@@\nEOF"), Ok(DQ));
+        assert_eq!(one("cat >&$fd<<EOF\n@@\nEOF"), Ok(DQ));
+
+        // An integer may be the whole target, unquoted: `"${name}"`.
+        for script in [
+            "echo hi >&@@",
+            "echo hi 2>&@@",
+            "echo hi >& @@",
+            "echo hi >&\\\n@@",
+            "echo hi >&@@ 2>&1",
+            "echo hi >&@@;",
+            "echo hi >&@@>out",
+            "(echo hi >&@@)",
+            "cat <&@@",
+            "exec 3>&@@",
+            "exec 3<&@@\n",
+            "x=$(echo hi >&@@)",
+            "echo hi >&$(echo x >&@@)",
+        ] {
+            assert_eq!(one(script), Err(Unsafe::DescriptorTarget), "{script}");
+            assert_eq!(number(script), Some(Number::Word), "{script}");
+        }
+        for script in [
+            "echo hi >&@@-",
+            "echo hi >&x@@",
+            "echo hi >&1@@",
+            "echo hi >&@@0",
+            "echo hi >&\"@@\"",
+            "echo hi >&'@@'",
+            "echo hi >&\"\"@@",
+            "echo hi >&${u:-@@}",
+            "echo hi >&$(echo @@)",
+            "echo hi >&$(cat <@@)",
+            "echo hi >&$x@@",
+            "echo hi >&@@$x",
+            "cat <&@@-",
+        ] {
+            assert_eq!(one(script), Err(Unsafe::DescriptorTarget), "{script}");
+            assert_eq!(number(script), None, "{script}");
+        }
+        assert!(examine_all("echo hi >&@@@@").iter().all(|hole| hole.number.is_none()));
+    }
+
+    /// A number that is the target of one redirection and stands directly
+    /// before the next is not waited for any longer: the word after the
+    /// here-document is the command.
+    #[test]
+    fn a_target_directly_before_another_redirection() {
+        assert_eq!(one("cat >&2<<EOF\nx\nEOF\nlet @@"), Err(Unsafe::Arithmetic));
+        assert_eq!(one("cat >&2<<EOF\nx\nEOF\nRANDOM=@@"), Err(Unsafe::IntegerVariable));
+        assert_eq!(one("cat <&3<<EOF\nx\nEOF\nunset @@"), Err(Unsafe::VariableName));
+        assert_eq!(one("cat >&2<<EOF\nx\nEOF\nrepeat @@ echo"), Err(Unsafe::RepeatCount));
+        assert_eq!(one("cat >&2 <<EOF\nx\nEOF\nlet @@"), Err(Unsafe::Arithmetic));
     }
 
     /// How an integer may be written in the one hole of `script`, which

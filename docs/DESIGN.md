@@ -320,10 +320,21 @@ value is checked again when the recipe runs.
 | A whole subscript or key: `name[{{n}}]=`, `arr=([{{n}}]=v)` | `${__jig_n}` |
 | An operand of `-eq`, `-lt` and the other number tests or of `-t` in `[[ ... ]]`; the count of zsh's `repeat` | `"${__jig_n}"` |
 | The whole value assigned to a numeric variable (`COLUMNS={{n}}`) or one declared with `-i` | `"${__jig_n}"` |
+| The whole target of `>&` or `<&` (`2>&{{fd}}`, `exec 3<&{{fd}}`) | `"${__jig_n}"` |
 
 An integer is still refused where the script would change jig's variable
 or read a different one (`{{n}}++`, `{{n}} = 1`, `2{{n}}`, `16#{{n}}`), and
-where it is quoted or only part of a subscript, operand or value.
+where it is quoted or only part of a subscript, operand, value or target.
+
+The target of `>&` and `<&` is one of these places because it is the
+number of a file descriptor, and because of what bash before 5.3 does with
+anything else: it reads `>&word` (and `1>&word`) as `&>word` and expands
+the word a second time, which runs a command substitution that a value
+holds. Anything but an integer is refused in such a target however it is
+written there: alone, as part of a word, quoted, in a default word or
+inside a `$(...)` whose output is the target. To send output to a file
+named by a value, write `>{{file}} 2>&1`. The targets of `>`, `>>`, `>|`,
+`<`, `<>`, `&>`, `&>>` and `<<<` are expanded once and take any value.
 
 **Load errors.** `{{expr}}` is always refused where a reference would not
 be expanded, and where jig cannot follow the script:
@@ -335,6 +346,10 @@ be expanded, and where jig cannot follow the script:
   unescaped backslash, `$` or special parameter (`$$`, `$?`, ...);
 - inside `` `...` ``, and anywhere after a construct jig cannot follow with
   certainty. The message names the construct.
+
+In a place a shell evaluates and in the target of `>&` or `<&`, an
+interpolation that is not an integer by its type is a load error as well,
+and the message names the place.
 
 `{{{expr}}}` is never refused: the text is inserted exactly as it is, and
 the jigfile's author is responsible for it. A raw interpolation that inserts
@@ -362,7 +377,10 @@ plain text substitution.
 - zsh evaluates the numeric arguments of builtins (`exit {{code}}`,
   `shift`, `printf '%d'`). Type such a parameter `int`.
 - A value the script copies into its own variable and then uses in
-  arithmetic (`n={{v}}; [[ $n -le 5 ]]`) is evaluated there.
+  arithmetic (`n={{v}}; [[ $n -le 5 ]]`) is evaluated there. In the same
+  way, bash before 5.3 expands a second time what such a variable holds
+  as the target of `>&` (`f={{v}}; echo hi >&"$f"`): write
+  `>"$f" 2>&1`.
 - If jig misjudges a place, the worst outcomes are a value that comes out
   wrong (split into words, or the variable's name printed), and in one
   case more: a reference jig believed to be inside double quotes that the
@@ -373,10 +391,14 @@ plain text substitution.
   that receives it. Put `--` before positionals in the body.
 - zsh cannot represent the smallest 64-bit integer
   (-9223372036854775808) and computes with a wrong number.
+- dash before 0.5.13 keeps `OPTIND` as a 32-bit number and stops with
+  `Illegal number` when it is assigned a negative integer or one above
+  2147483647.
 - One value may be at most 128 KiB on Linux (the kernel's limit for an
   environment string).
-- Tested against bash (also as `sh`), zsh, dash and busybox ash with their
-  default options. ksh, mksh and bash 3.2 are untested.
+- Tested against bash 5.2 and 5.3 (also as `sh`), zsh 5.9, dash 0.5.12
+  and 0.5.13 (also as `sh`) and busybox ash 1.36 with their default
+  options. ksh, mksh and bash 3.2 are untested.
 
 ### 1.8 Running a recipe
 

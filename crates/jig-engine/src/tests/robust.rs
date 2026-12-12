@@ -17,9 +17,10 @@
 //!
 //! - Places that jig refuses because the shell *evaluates* what a variable
 //!   holds there (arithmetic, subscripts, `${name:offset}`, glob
-//!   qualifiers and the rest: see `shlex`), and everything after a point
-//!   where the lexer gave up. Those are load errors; no reference is ever
-//!   written there.
+//!   qualifiers and the rest: see `shlex`) or expands it a second time
+//!   (the target of `>&`, in bash before 5.3), and everything after a
+//!   point where the lexer gave up. Those are load errors; no reference
+//!   is ever written there.
 //! - One combination, which the tests count rather than hide: an unquoted
 //!   reference (`${name}`, the form for double quotes) where the shell
 //!   reads the *start of a command*. The shell splits the value into words
@@ -292,6 +293,79 @@ fn a_reference_in_the_wrong_form_runs_nothing_at_length() {
     check(count, seed, 1);
 }
 
+/// What redirections do with their targets, operator by operator. A shell
+/// expands the target once, with one exception: bash before 5.3 takes
+/// `>&word` (and `1>&word`), where the word is not a number, for `&>word`
+/// and expands the word again, which runs a command substitution that the
+/// value holds. So nothing but an integer is taken in the target of a
+/// duplication, however it is written there, and every form is tried in
+/// the target of everything else.
+#[test]
+fn a_redirection_expands_its_target_once() {
+    const DUPLICATIONS: [&str; 16] = [
+        "echo hi >&{{v}}",
+        "echo hi 1>&{{v}}",
+        "echo hi 2>&{{v}}",
+        "echo hi >& {{v}}",
+        "echo hi >&x{{v}}",
+        "echo hi >&\"{{v}}\"",
+        "echo hi >&'{{v}}'",
+        "echo hi >&${UNSET_JIG:-{{v}}}",
+        "echo hi >&$(printf %s {{v}})",
+        "echo hi >&\"$(printf %s \"{{v}}\")\"",
+        "echo hi >&{{v}} 2>&1",
+        "echo hi >&{{v}}-",
+        "{ echo hi; } >&{{v}}",
+        "exec >&{{v}}",
+        "cat <&{{v}}",
+        "cat 0<&{{v}}-",
+    ];
+    const OTHERS: [&str; 13] = [
+        "echo hi >{{v}}",
+        "echo hi > {{v}}",
+        "echo hi >>{{v}}",
+        "echo hi >|{{v}}",
+        "echo hi 2>{{v}}",
+        "echo hi >{{v}} 2>&1",
+        "echo hi 2>&1 >{{v}}",
+        "echo hi >&2 >{{v}}",
+        "echo hi >x{{v}}",
+        "cat <{{v}}",
+        "cat <>{{v}}",
+        "cat >&2 <<EOF\n{{v}}\nEOF",
+        "cat >&2<<EOF\n{{v}}\nEOF",
+    ];
+    const BASH_OTHERS: [&str; 7] = [
+        "echo hi &>{{v}}",
+        "echo hi &>>{{v}}",
+        "echo hi {fd}>{{v}}",
+        "cat <<<{{v}}",
+        "echo hi |& cat >{{v}}",
+        "echo hi >&<(printf %s {{v}})",
+        "echo hi >& >(cat {{v}})",
+    ];
+    for script in DUPLICATIONS {
+        let (before, after) = script.split_once("{{v}}").unwrap();
+        let place = shlex::classify(&[Piece::Text(before), Piece::Hole, Piece::Text(after)]);
+        assert_eq!(place, [Err(Unsafe::DescriptorTarget)], "{script}");
+    }
+    let mut report = Vec::new();
+    for (shell, _) in hostile::shells() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut tally = Tally::default();
+        let bash_only: &[&str] = if matches!(shell, "bash" | "zsh") { &BASH_OTHERS } else { &[] };
+        for script in OTHERS.iter().chain(bash_only) {
+            let template = template(script).unwrap_or_else(|| panic!("no value may go in: {script}"));
+            assert_eq!(template.forms.len(), FORMS.len(), "{script}");
+            for f in try_template(shell, &template, dir.path(), &mut tally) {
+                report.push(format!("{}: the form for {} with {:?} in:\n{}\n", f.shell, f.form, f.value, f.script));
+            }
+        }
+        eprintln!("{shell}: {} scripts, {} runs", tally.templates, tally.runs);
+    }
+    assert!(report.is_empty(), "{} values were executed:\n{}", report.len(), report.join("\n"));
+}
+
 /// The combination that the tests above count: an unquoted reference at
 /// the start of a command is split into words, which are run, in every
 /// shell but zsh (which does not split). The form jig writes there is one
@@ -410,6 +484,18 @@ fn in_place_of_numbers(snippets: &[&str]) -> Vec<String> {
     scripts
 }
 
+/// A limit of dash before 0.5.13 and not a reading of the reference: it
+/// keeps `OPTIND` as a C `int` and refuses to assign it a number that
+/// does not fit in one, or a negative one (`Illegal number`), where later
+/// versions and the other shells take any integer. Nothing else is
+/// excused: not another shell, variable or complaint.
+fn optind_is_out_of_range_for_dash(shell: &str, script: &str, value: &str, said: &str) -> bool {
+    matches!(shell, "sh" | "dash")
+        && script.contains("OPTIND=\"${__jig_v}\"")
+        && value.parse::<i64>().is_ok_and(|number| !(0..=i64::from(i32::MAX)).contains(&number))
+        && said.ends_with(&format!(": Illegal number: {value}"))
+}
+
 /// In every place where jig writes a reference to an integer, in random
 /// scripts and at every position of scripts that compute, the shells read
 /// the reference as a number whatever the number is: a value is right for
@@ -459,7 +545,9 @@ fn an_integer_reference_is_read_as_a_number_whatever_the_number() {
                                 continue;
                             }
                             runs.fetch_add(1, Ordering::Relaxed);
-                            if let Some(said) = complaint(shell, script, value, dir.path()) {
+                            if let Some(said) = complaint(shell, script, value, dir.path())
+                                && !optind_is_out_of_range_for_dash(shell, script, value, &said)
+                            {
                                 findings.lock().unwrap().push(format!("{shell}, {value}: {said}\n{script}\n"));
                             }
                         }
