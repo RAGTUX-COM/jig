@@ -40,17 +40,6 @@ fn kill(target: &str, signal: &str) -> bool {
         .unwrap_or(false)
 }
 
-/// Is any process left in the group?
-fn group_alive(pgid: u32) -> bool {
-    std::process::Command::new("kill")
-        .args(["-0", "--", &format!("-{pgid}")])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false)
-}
-
 /// Start `jig <args>` in its own process group and wait until `marker`
 /// exists (the script has started).
 fn start(p: &Project, args: &[&str], marker: &str) -> GroupGuard {
@@ -70,7 +59,7 @@ fn start(p: &Project, args: &[&str], marker: &str) -> GroupGuard {
 fn wait_gone(pgid: u32, timeout: Duration) -> bool {
     let deadline = Instant::now() + timeout;
     while Instant::now() < deadline {
-        if !group_alive(pgid) {
+        if !common::group_alive(pgid) {
             return true;
         }
         std::thread::sleep(Duration::from_millis(20));

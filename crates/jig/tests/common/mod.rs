@@ -33,6 +33,36 @@ pub fn have(program: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// Is any process of the group `pgid` still running? Asked of the `kill`
+/// program, then of `/proc` where there is one: a process that has ended but
+/// that nobody has waited for (a zombie) still answers signal 0, and in a
+/// container whose first process never reaps the orphans it adopts, every
+/// killed grandchild stays that way.
+#[cfg(unix)]
+pub fn group_alive(pgid: u32) -> bool {
+    let signalled = Command::new("kill")
+        .args(["-0", "--", &format!("-{pgid}")])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success());
+    let Ok(entries) = std::fs::read_dir("/proc") else { return signalled };
+    // `pid (name) state ppid pgrp ...`: the name may hold spaces and brackets.
+    let state_and_group = |stat: String| -> Option<(String, u32)> {
+        let mut fields = stat.get(stat.rfind(')')? + 1..)?.split_ascii_whitespace();
+        Some((fields.next()?.to_string(), fields.nth(1)?.parse().ok()?))
+    };
+    let members: Vec<String> = entries
+        .flatten()
+        .filter(|entry| entry.file_name().to_str().is_some_and(|name| name.bytes().all(|b| b.is_ascii_digit())))
+        .filter_map(|entry| state_and_group(std::fs::read_to_string(entry.path().join("stat")).ok()?))
+        .filter(|(_, group)| *group == pgid)
+        .map(|(state, _)| state)
+        .collect();
+    // Without a usable /proc, signal 0 is all there is to go by.
+    signalled && (members.is_empty() || members.iter().any(|state| state != "Z"))
+}
+
 /// Skip the current test (return early) when a program is missing.
 #[allow(unused_macros)]
 macro_rules! require {

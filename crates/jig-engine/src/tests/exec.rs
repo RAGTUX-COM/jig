@@ -66,16 +66,10 @@ fn cancel_after(delay: Duration) -> CancelToken {
 }
 
 #[cfg(unix)]
-fn process_exists(pid: i32) -> bool {
-    // SAFETY: signal 0 only checks for existence.
-    unsafe { libc::kill(pid, 0) == 0 }
-}
-
-#[cfg(unix)]
 fn wait_until_gone(pid: i32) -> bool {
     let deadline = Instant::now() + Duration::from_secs(3);
     while Instant::now() < deadline {
-        if !process_exists(pid) {
+        if !super::process_runs(pid) {
             return true;
         }
         std::thread::sleep(Duration::from_millis(20));

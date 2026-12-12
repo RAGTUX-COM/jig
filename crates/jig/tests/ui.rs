@@ -622,15 +622,8 @@ fn stopping_the_server_stops_running_scripts() {
         assert!(Instant::now() < deadline, "script never started");
         std::thread::sleep(Duration::from_millis(20));
     }
-    let pgid = p.read("pgid").trim().to_string();
-    let alive = || {
-        std::process::Command::new("kill")
-            .args(["-0", "--", &format!("-{pgid}")])
-            .stderr(Stdio::null())
-            .status()
-            .map(|st| st.success())
-            .unwrap_or(false)
-    };
+    let pgid: u32 = p.read("pgid").trim().parse().expect("a process id");
+    let alive = || common::group_alive(pgid);
     assert!(alive(), "script group not found");
     std::process::Command::new("kill").args(["-TERM", &s.child.id().to_string()]).status().unwrap();
     assert!(common::wait_with_timeout(&mut s.child, Duration::from_secs(20)).is_some(), "server ignored SIGTERM");

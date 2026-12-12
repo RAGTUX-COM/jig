@@ -10,7 +10,7 @@
 //! The SIGTERM tests at the end work the same way: the signal goes to the
 //! helper process alone, which then stops its script as jig would.
 
-use super::{serial_inherit, skip_without_sh};
+use super::{group_runs, process_runs, serial_inherit, skip_without_sh};
 use crate::exec::{Script, StdioMode, run_backtick, run_script};
 use crate::interrupt::IgnoreInterrupts;
 use jig_model::{CancelToken, StepStatus};
@@ -595,11 +595,6 @@ fn terminate_helper(dir: &Path, script: &str) {
 /// stopping the shell alone leaves something running.
 const WAITS_FOR_A_CHILD: &str = "sleep 60 &\necho $! > sleep-pid\necho > ready\nwait\necho > not-terminated\n";
 
-fn process_exists(pid: libc::pid_t) -> bool {
-    // SAFETY: signal 0 only checks for existence.
-    unsafe { libc::kill(pid, 0) == 0 }
-}
-
 fn wait_until(what: &str, condition: impl Fn() -> bool) {
     let deadline = Instant::now() + Duration::from_secs(10);
     while !condition() {
@@ -667,7 +662,7 @@ fn terminate(leader: bool) -> Terminated {
         |file: &str| -> libc::pid_t { std::fs::read_to_string(dir.path().join(file)).unwrap().trim().parse().unwrap() };
     let sleeper = pid_in("sleep-pid");
     let helper = if leader { group } else { pid_in("helper-pid") };
-    assert!(helper > 1 && process_exists(sleeper));
+    assert!(helper > 1 && process_runs(sleeper));
 
     // SAFETY: one process is signalled, the helper, which is still running
     // (its script is) and is a descendant that only this test started.
@@ -707,7 +702,7 @@ fn sigterm_to_jig_stops_everything_the_script_started() {
     assert!(!outcome.dir.path().join("not-terminated").exists());
     let stopped = (0..300).any(|_| {
         std::thread::sleep(Duration::from_millis(10));
-        !process_exists(outcome.sleeper)
+        !process_runs(outcome.sleeper)
     });
     if !stopped {
         // SAFETY: the script's own `sleep`, still running.
@@ -715,8 +710,7 @@ fn sigterm_to_jig_stops_everything_the_script_started() {
     }
     assert!(stopped, "the script's `sleep` outlived jig");
     // Nothing is left in jig's process group.
-    // SAFETY: signal 0 to a group only checks whether it has members.
-    wait_until("the process group is empty", || unsafe { libc::kill(-outcome.group, 0) != 0 });
+    wait_until("the process group is empty", || !group_runs(outcome.group));
 }
 
 #[test]
@@ -731,7 +725,7 @@ fn sigterm_in_a_group_that_jig_does_not_lead_stops_only_the_script() {
     // The group was not signalled: its leader lived to finish, and so did
     // what the script had started, as before.
     assert!(outcome.dir.path().join("wrapper-finished").exists());
-    let survived = process_exists(outcome.sleeper);
+    let survived = process_runs(outcome.sleeper);
     // SAFETY: the script's own `sleep`, which nothing else will stop.
     unsafe { libc::kill(outcome.sleeper, libc::SIGKILL) };
     assert!(survived, "only the script's shell is signalled when the group is not jig's");

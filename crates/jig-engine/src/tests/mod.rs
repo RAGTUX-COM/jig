@@ -145,6 +145,47 @@ pub(crate) fn skip_without_sh() -> bool {
     !have
 }
 
+/// The state letter and process group of `pid`, from `/proc/<pid>/stat`
+/// (Linux; `None` elsewhere, or when the process is gone).
+#[cfg(unix)]
+fn proc_stat(pid: libc::pid_t) -> Option<(char, libc::pid_t)> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    // `pid (name) state ppid pgrp ...`: the name may hold spaces and brackets.
+    let mut fields = stat.get(stat.rfind(')')? + 1..)?.split_ascii_whitespace();
+    let state = fields.next()?.chars().next()?;
+    Some((state, fields.nth(1)?.parse().ok()?))
+}
+
+/// Is `pid` still running? A process that has ended but that nobody has
+/// waited for (a zombie) is not: in a container whose first process never
+/// reaps the orphans it adopts, every killed grandchild stays that way, and
+/// signal 0 alone would report it as alive for ever.
+#[cfg(unix)]
+pub(crate) fn process_runs(pid: libc::pid_t) -> bool {
+    // SAFETY: signal 0 only checks for existence.
+    unsafe { libc::kill(pid, 0) == 0 && !matches!(proc_stat(pid), Some(('Z', _))) }
+}
+
+/// Is anything in the process group `pgid` still running? Zombies do not
+/// count, as for [`process_runs`].
+#[cfg(unix)]
+pub(crate) fn group_runs(pgid: libc::pid_t) -> bool {
+    // SAFETY: signal 0 to a group only checks whether it has members.
+    if unsafe { libc::kill(-pgid, 0) } != 0 {
+        return false;
+    }
+    let Ok(entries) = std::fs::read_dir("/proc") else { return true };
+    let members: Vec<char> = entries
+        .flatten()
+        .filter_map(|entry| entry.file_name().to_str()?.parse::<libc::pid_t>().ok())
+        .filter_map(proc_stat)
+        .filter(|(_, group)| *group == pgid)
+        .map(|(state, _)| state)
+        .collect();
+    // Without a usable /proc, signal 0 is all there is to go by.
+    members.is_empty() || members.iter().any(|state| *state != 'Z')
+}
+
 /// Held by every test that runs a script with inherited stdio or looks at
 /// signal dispositions: those are process-wide, and such a run changes them.
 pub(crate) fn serial_inherit() -> std::sync::MutexGuard<'static, ()> {
