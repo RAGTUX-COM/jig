@@ -3,6 +3,7 @@ name = "jig"
 version.workspace = true
 edition.workspace = true
 description = "A command runner with typed parameters, rich help and a web UI"
+homepage = "https://jig.ragtux.com"
 
 [[bin]]
 name = "jig"

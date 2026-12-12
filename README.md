@@ -1,5 +1,16 @@
 # jig
 
+```
+   _ _
+  (_|_) __ _
+  | | |/ _` |
+  | | | (_| |
+ _/ |_|\__, |
+|__/   |___/
+```
+
+**Documentation: <https://jig.ragtux.com>**
+
 A command runner in the spirit of [`just`](https://github.com/casey/just),
 with typed parameters. Each recipe declares its arguments once, and jig
 turns that into real command-line flags, per-recipe help, shell completion,
@@ -97,7 +108,8 @@ recipes available as `jig db <recipe>`.
 - **Attributes**: `[group("deploy")]`, `[default]`, `[private]`,
   `[confirm("...")]`, `[example("...")]`, `[no-cd]`.
 
-The full language reference is in [`docs/DESIGN.md`](docs/DESIGN.md).
+The full language reference is at <https://jig.ragtux.com/jigfile> and in
+[`docs/DESIGN.md`](docs/DESIGN.md).
 
 ## Command line
 
