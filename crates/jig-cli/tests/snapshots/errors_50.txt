@@ -1,0 +1,238 @@
+$ jig biuld
+error: unknown recipe `biuld`
+
+  tip: a similar recipe exists: `build`
+
+Usage: jig [OPTIONS] [RECIPE] [ARGS]...
+       jig [OPTIONS] <MODULE> [RECIPE] [ARGS]...
+
+For more information, try `jig --help`.
+
+$ jig migrate
+error: unknown recipe `migrate`
+
+  tip: module `db` has a recipe `migrate`: try
+       `jig db migrate`
+
+Usage: jig [OPTIONS] [RECIPE] [ARGS]...
+       jig [OPTIONS] <MODULE> [RECIPE] [ARGS]...
+
+For more information, try `jig --help`.
+
+$ jig db migrat
+error: unknown recipe `migrat` in module `db`
+
+  tip: a similar recipe exists: `migrate`
+
+Usage: jig db <RECIPE> [ARGS]...
+
+For more information, try `jig db --help`.
+
+$ jig frobnicate
+error: unknown recipe `frobnicate`
+
+  tip: run `jig --list` to see every recipe
+
+Usage: jig [OPTIONS] [RECIPE] [ARGS]...
+       jig [OPTIONS] <MODULE> [RECIPE] [ARGS]...
+
+For more information, try `jig --help`.
+
+$ jig deploy
+error: a required argument was not provided:
+  <ENV>  Target environment
+
+Usage: jig deploy [OPTIONS] <ENV>
+
+For more information, try `jig deploy --help`.
+
+$ jig deploy stagin
+error: invalid value for `<ENV>`: expected one of
+       dev, staging, prod, got `stagin`
+
+  tip: did you mean `staging`?
+
+Usage: jig deploy [OPTIONS] <ENV>
+
+For more information, try `jig deploy --help`.
+
+$ jig deploy prod --replcas 3
+error: unknown option `--replcas` for recipe
+       `deploy`
+
+  tip: a similar option exists: `--replicas`
+
+Usage: jig deploy [OPTIONS] <ENV>
+
+For more information, try `jig deploy --help`.
+
+$ jig deploy prod --replicas 40
+error: invalid value for `--replicas <INT>`: 40 is
+       not between 1 and 16
+
+Usage: jig deploy [OPTIONS] <ENV>
+
+For more information, try `jig deploy --help`.
+
+$ jig deploy prod --replicas
+error: a value is required for `--replicas <INT>`
+       but none was supplied
+
+Usage: jig deploy [OPTIONS] <ENV>
+
+For more information, try `jig deploy --help`.
+
+$ jig db migrate --env
+error: a value is required for `--env <ENV>` but
+       none was supplied
+
+  tip: possible values: `dev`, `staging`, `prod`
+
+Usage: jig db migrate [OPTIONS] [TARGET]
+
+For more information, try `jig db migrate --help`.
+
+$ jig build --dry-run
+error: unknown option `--dry-run` for recipe
+       `build`
+
+  tip: `--dry-run` is one of jig's own options and
+       goes before the recipe name:
+       `jig --dry-run build`
+
+Usage: jig build [OPTIONS]
+
+For more information, try `jig build --help`.
+
+$ jig build -n
+error: unknown option `-n` for recipe `build`
+
+  tip: `-n` is one of jig's own options and goes
+       before the recipe name: `jig -n build`
+
+Usage: jig build [OPTIONS]
+
+For more information, try `jig build --help`.
+
+$ jig build --file other.jig
+error: unknown option `--file` for recipe `build`
+
+  tip: `--file` is one of jig's own options and
+       goes before the recipe name:
+       `jig --file other.jig build`
+
+Usage: jig build [OPTIONS]
+
+For more information, try `jig build --help`.
+
+$ jig --replicas 4 deploy prod
+error: unknown option `--replicas`
+
+  tip: `--replicas` is an option of `deploy` and
+       goes after its name:
+       `jig deploy --replicas 4`
+
+Usage: jig [OPTIONS] [RECIPE] [ARGS]...
+       jig [OPTIONS] <MODULE> [RECIPE] [ARGS]...
+
+For more information, try `jig --help`.
+
+$ jig db::migrat
+error: unknown recipe `migrat` in module `db`
+
+  tip: a similar recipe exists: `migrate`
+
+Usage: jig db <RECIPE> [ARGS]...
+
+For more information, try `jig db --help`.
+
+$ jig build --release false
+error: unexpected argument `false` for recipe
+       `build`
+
+  tip: to give a flag a value, attach it with `=`:
+       `--release=false`
+
+Usage: jig build [OPTIONS]
+
+For more information, try `jig build --help`.
+
+$ jig build extra
+error: unexpected argument `extra` for recipe
+       `build`
+
+  tip: `build` takes no positional arguments
+
+Usage: jig build [OPTIONS]
+
+For more information, try `jig build --help`.
+
+$ jig greet -5
+error: unexpected argument `-5`
+
+  tip: to pass `-5` as a value, put it after `--`:
+       `-- -5`
+
+Usage: jig greet [OPTIONS] [NAME]
+
+For more information, try `jig greet --help`.
+
+$ jig --relase build
+error: unknown option `--relase`
+
+  tip: `build` has a similar option, which goes
+       after its name: `jig build --release`
+
+Usage: jig [OPTIONS] [RECIPE] [ARGS]...
+       jig [OPTIONS] <MODULE> [RECIPE] [ARGS]...
+
+For more information, try `jig --help`.
+
+$ jig --colour always
+error: unknown option `--colour`
+
+  tip: a similar option exists: `--color`
+
+Usage: jig [OPTIONS] [RECIPE] [ARGS]...
+       jig [OPTIONS] <MODULE> [RECIPE] [ARGS]...
+
+For more information, try `jig --help`.
+
+$ jig --color sometimes build
+error: invalid value for `--color <WHEN>`:
+       expected one of auto, always, never, got
+       `sometimes`
+
+Usage: jig [OPTIONS] [RECIPE] [ARGS]...
+       jig [OPTIONS] <MODULE> [RECIPE] [ARGS]...
+
+For more information, try `jig --help`.
+
+$ jig db --dry-run migrate
+error: unexpected option `--dry-run` after module
+       `db`; expected a recipe name
+
+  tip: `--dry-run` is one of jig's own options and
+       goes before the module name:
+       `jig --dry-run db migrate`
+
+Usage: jig db <RECIPE> [ARGS]...
+
+For more information, try `jig db --help`.
+
+$ jig --list --dump
+error: `--dump` cannot be used with `--list`
+
+Usage: jig [OPTIONS] [RECIPE] [ARGS]...
+       jig [OPTIONS] <MODULE> [RECIPE] [ARGS]...
+
+For more information, try `jig --help`.
+
+$ jig --port 8080
+error: `--port` can only be used together with
+       `--ui`
+
+Usage: jig [OPTIONS] [RECIPE] [ARGS]...
+       jig [OPTIONS] <MODULE> [RECIPE] [ARGS]...
+
+For more information, try `jig --help`.

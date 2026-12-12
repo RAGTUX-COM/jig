@@ -1,0 +1,12 @@
+$ jig build
+error: no jigfile found in this directory or any parent directory
+
+  tip: run `jig --init` to create one, or point at one with `--file <PATH>`
+
+$ jig --bogus
+error: unknown option `--bogus`
+
+Usage: jig [OPTIONS] <RECIPE> [ARGS]...
+       jig [OPTIONS] <MODULE> [RECIPE] [ARGS]...
+
+For more information, try `jig --help`.

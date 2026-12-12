@@ -1,0 +1,46 @@
+A command runner with typed parameters
+
+Usage: jig [OPTIONS] <RECIPE> [ARGS]...
+       jig [OPTIONS] <MODULE> [RECIPE] [ARGS]...
+
+Options:
+  -f, --file <PATH>    Use this jigfile
+  -n, --dry-run        Print each script instead
+                       of running it (backticks
+                       are still evaluated)
+  -x, --trace          Print each script before
+                       running it
+  -q, --quiet          Suppress jig's own output
+  -y, --yes            Answer yes to confirmation
+                       prompts
+      --color <WHEN>   Colour jig's output
+                       [default: auto]
+                       [possible values: auto,
+                       always, never]
+
+Commands:
+  -l, --list           List every recipe,
+                       including those in modules
+      --choose         Pick a recipe to run from a
+                       filterable list
+      --show <RECIPE>  Print a recipe's source
+      --dump           Print the schema of all
+                       recipes as JSON
+      --ui             Serve the web UI
+      --port <PORT>    Port for the web UI
+                       [with --ui]
+      --no-open        Do not open the web UI in a
+                       browser [with --ui]
+      --completions <SHELL>
+                       Print a shell completion
+                       script
+                       [possible values: bash,
+                       zsh, fish]
+      --init           Write a starter jigfile
+  -h, --help           Print help (see more with
+                       `--help`)
+  -V, --version        Print version
+
+No jigfile is loaded, so there are no recipes to
+show. Run `jig --init` to create one, or point at
+one with `--file <PATH>`.

@@ -1,0 +1,47 @@
+$ jig db -h
+Database tasks
+
+Usage: jig db <RECIPE> [ARGS]...
+
+Recipes:
+  migrate [TARGET]  Apply pending migrations
+  rollback          Roll back the most recent migrations
+  seed <FILES>...   Load seed data
+  shell             Open a database shell
+
+Options:
+  -h, --help  Print help (see more with `--help`)
+
+See `jig db <RECIPE> --help` for a recipe's arguments and options.
+
+$ jig db --help
+Database tasks
+
+Usage: jig db <RECIPE> [ARGS]...
+
+Recipes:
+  migrate [TARGET]  Apply pending migrations
+  rollback          Roll back the most recent migrations
+  seed <FILES>...   Load seed data
+  shell             Open a database shell
+
+Options:
+  -h, --help  Print help (see a summary with `-h`)
+
+Defined in: db.jig
+
+See `jig db <RECIPE> --help` for a recipe's arguments and options.
+
+$ jig docker -h
+Container image tasks
+
+Usage: jig docker <RECIPE> [ARGS]...
+
+Recipes:
+  build  Build the image
+  push   Push the image
+
+Options:
+  -h, --help  Print help (see more with `--help`)
+
+See `jig docker <RECIPE> --help` for a recipe's arguments and options.

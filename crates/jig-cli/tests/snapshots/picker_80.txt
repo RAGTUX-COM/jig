@@ -1,0 +1,16 @@
+? Choose a recipe
+› 
+❯ build                Compile the project
+  test [FILTER]        Run the test suite
+  deploy <ENV>         Deploy a release to an environment
+  fmt [FILES]...       Format source files
+  greet [NAME]         Print a greeting, written in Python
+  clean                Remove build output
+  check                Everything needed before a release
+  db migrate [TARGET]  Apply pending migrations
+  db rollback          Roll back the most recent migrations
+  db seed <FILES>...   Load seed data
+  db shell             Open a database shell
+  docker build         Build the image
+  docker push          Push the image
+  ↑↓ move · enter select · esc cancel

@@ -1,0 +1,9 @@
+registry := "registry.example.com"
+
+# Build the image
+build(--tag -t: string = "latest", --no-cache: bool = false):
+    echo "docker build -t {{registry}}/demo:{{tag}}" {{--no-cache}}
+
+# Push the image
+push(--tag -t: string = "latest"): (build --tag tag)
+    echo "docker push {{registry}}/demo:{{tag}}"

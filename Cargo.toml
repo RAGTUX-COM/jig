@@ -1,0 +1,21 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+
+[workspace.dependencies]
+jig-model = { path = "crates/jig-model" }
+jig-syntax = { path = "crates/jig-syntax" }
+jig-engine = { path = "crates/jig-engine" }
+jig-cli = { path = "crates/jig-cli" }
+jig-server = { path = "crates/jig-server" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

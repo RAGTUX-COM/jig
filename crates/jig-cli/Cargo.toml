@@ -1,0 +1,16 @@
+[package]
+name = "jig-cli"
+version.workspace = true
+edition.workspace = true
+description = "Command-line frontend for jig: argument parsing, help, diagnostics and terminal output"
+
+[dependencies]
+jig-model.workspace = true
+clap = { version = "4.6", default-features = false, features = ["std", "string", "error-context"] }
+unicode-width = "0.2"
+terminal_size = "0.4"
+
+[target.'cfg(unix)'.dependencies]
+# Raw mode, polling and signal dispositions for the interactive prompts.
+# Already in the tree through the engine.
+libc = "0.2"

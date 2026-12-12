@@ -1,0 +1,65 @@
+$ jig db migrate -h
+Apply pending migrations
+
+Usage: jig db migrate [OPTIONS] [TARGET]
+
+Arguments:
+  [TARGET]         Migration to stop at [default: latest]
+
+Options:
+  -e, --env <ENV>  Target environment [default: dev]
+                   [possible values: dev, staging, prod]
+      --dry-run    Print SQL without executing
+  -h, --help       Print help (see more with `--help`)
+
+$ jig db seed --help
+Load seed data
+
+Usage: jig db seed <FILES>...
+
+Arguments:
+  <FILES>...
+
+Options:
+  -h, --help  Print help (see a summary with `-h`)
+
+Dependencies:
+  migrate
+
+Defined in: db.jig:19
+
+$ jig build --help
+Compile the project
+
+Usage: jig build [OPTIONS]
+
+Options:
+      --release
+      --target <TARGET>  [default: value of os()]
+                         [possible values: linux, macos, windows]
+  -h, --help             Print help (see a summary with `-h`)
+
+Alias: b
+Defined in: jigfile:20
+
+$ jig clean --help
+Remove build output
+
+Usage: jig clean
+
+Options:
+  -h, --help  Print help (see a summary with `-h`)
+
+Confirm: asks before running; pass `jig --yes` to skip the question
+Defined in: jigfile:68
+
+$ jig fmt -h
+Format source files
+
+Usage: jig fmt [FILES]...
+
+Arguments:
+  [FILES]...  [default: .]
+
+Options:
+  -h, --help  Print help (see more with `--help`)

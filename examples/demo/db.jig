@@ -1,0 +1,24 @@
+# Recipes for the application database.
+
+url := env("DATABASE_URL", "postgres://localhost/demo")
+
+# Apply pending migrations
+[example("jig db migrate --env staging --dry-run")]
+migrate(
+    target: string = "latest",                    # Migration to stop at
+    --env -e: "dev" | "staging" | "prod" = "dev", # Target environment
+    --dry-run,                                    # Print SQL without executing
+):
+    echo "migrating {{url}} to {{target}} ($env)" {{--dry-run}}
+
+# Roll back the most recent migrations
+rollback(--steps -n: int(1..) = 1):
+    echo "rolling back {{steps}} step(s)"
+
+# Load seed data
+seed(files: [path]): migrate
+    echo "seeding from" {{files}}
+
+# Open a database shell
+shell:
+    echo "psql {{url}}"

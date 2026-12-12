@@ -1,0 +1,16 @@
+[package]
+name = "jig-engine"
+version.workspace = true
+edition.workspace = true
+description = "Loads, checks, evaluates and runs jigfiles"
+
+[dependencies]
+jig-model.workspace = true
+jig-syntax.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+tempfile = "3"
+serde_json.workspace = true

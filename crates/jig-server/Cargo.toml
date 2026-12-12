@@ -1,0 +1,20 @@
+[package]
+name = "jig-server"
+version.workspace = true
+edition.workspace = true
+description = "Web UI and JSON API for jig"
+
+[dependencies]
+jig-model.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+axum = { version = "0.8", default-features = false, features = ["json", "query"] }
+# Served with our own accept loop (connection cap, header-read timeout).
+hyper = { version = "1.4", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "0.1", default-features = false, features = ["http1", "server", "service", "tokio"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "signal", "sync", "time", "macros"] }
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+getrandom = "0.3"
+
+[dev-dependencies]
+tower = { version = "0.5", default-features = false, features = ["util"] }

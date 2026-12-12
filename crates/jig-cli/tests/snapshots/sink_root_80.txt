@@ -1,0 +1,109 @@
+$ jig
+Tools for the converter
+
+Usage: jig [OPTIONS] <RECIPE> [ARGS]...
+
+Recipes:
+  convert <INPUT> [COUNT] ...  Convert a file between formats
+                               [aliases: conv, cv]
+  bare
+
+Options:
+  -f, --file <PATH>          Use this jigfile
+  -n, --dry-run              Print each script instead of running it (backticks
+                             are still evaluated)
+  -x, --trace                Print each script before running it
+  -q, --quiet                Suppress jig's own output
+  -y, --yes                  Answer yes to confirmation prompts
+      --color <WHEN>         Colour jig's output [default: auto]
+                             [possible values: auto, always, never]
+
+Commands:
+  -l, --list                 List every recipe, including those in modules
+      --choose               Pick a recipe to run from a filterable list
+      --show <RECIPE>        Print a recipe's source
+      --dump                 Print the schema of all recipes as JSON
+      --ui                   Serve the web UI
+      --port <PORT>          Port for the web UI [with --ui]
+      --no-open              Do not open the web UI in a browser [with --ui]
+      --completions <SHELL>  Print a shell completion script
+                             [possible values: bash, zsh, fish]
+      --init                 Write a starter jigfile
+  -h, --help                 Print help (see more with `--help`)
+  -V, --version              Print version
+
+See `jig <RECIPE> --help` for a recipe's arguments and options.
+
+$ jig --help
+Tools for the converter
+
+Everything here is safe to run twice.
+
+Usage: jig [OPTIONS] <RECIPE> [ARGS]...
+
+Recipes:
+  convert <INPUT> [COUNT] ...  Convert a file between formats
+                               [aliases: conv, cv]
+  bare
+
+Options:
+  -f, --file <PATH>          Use this jigfile. By default jig looks for
+                             `jigfile`, `Jigfile` or `.jigfile` in the working
+                             directory and then in each parent directory.
+  -n, --dry-run              Print each script instead of running it (backticks
+                             are still evaluated). Dependencies are included.
+                             Backtick commands in variables and defaults do run,
+                             because the scripts are built from their output.
+  -x, --trace                Print each script before running it
+  -q, --quiet                Suppress jig's own output. Errors and the recipes'
+                             own output are still shown.
+  -y, --yes                  Answer yes to confirmation prompts. Needed to run a
+                             recipe marked `[confirm]` when stdin is not a
+                             terminal.
+      --color <WHEN>         Colour jig's output. `auto` colours a stream only
+                             when it is a terminal, and honours `NO_COLOR`,
+                             `CLICOLOR_FORCE` and `TERM=dumb`. [default: auto]
+                             [possible values: auto, always, never]
+
+Commands:
+  -l, --list                 List every recipe, including those in modules.
+                             Follow it with a module name to list only that
+                             module.
+      --choose               Pick a recipe to run from a filterable list. Type
+                             to narrow the list, move with the arrow keys, Enter
+                             runs the recipe and asks for any required
+                             arguments.
+      --show <RECIPE>        Print a recipe's source. Name a recipe in a module
+                             as `db::migrate` or `db migrate`.
+      --dump                 Print the schema of all recipes as JSON
+      --ui                   Serve the web UI
+      --port <PORT>          Port for the web UI [with --ui]
+      --no-open              Do not open the web UI in a browser [with --ui]
+      --completions <SHELL>  Print a shell completion script. Load it with
+                             `source <(jig --completions bash)`, likewise for
+                             zsh, or `jig --completions fish | source`.
+                             [possible values: bash, zsh, fish]
+      --init                 Write a starter jigfile
+  -h, --help                 Print help (see a summary with `-h`)
+  -V, --version              Print version
+
+Jigfile: jigfile
+
+See `jig <RECIPE> --help` for a recipe's arguments and options.
+
+$ jig convert
+error: the following required arguments were not provided:
+  <INPUT>         File to read
+  --out <DIR>     Where to write
+  --key <SECRET>  Signing key
+
+Usage: jig convert [OPTIONS] --out <DIR> --key <SECRET> <INPUT> [COUNT] [SCALE]
+           [STRICT] [EXTRA]...
+
+For more information, try `jig convert --help`.
+
+$ jig bare -h
+Usage: jig bare
+
+Options:
+  -h, --help  Print help (see more with `--help`)

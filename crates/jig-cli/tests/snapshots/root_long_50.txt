@@ -1,0 +1,102 @@
+Usage: jig [OPTIONS] [RECIPE] [ARGS]...
+       jig [OPTIONS] <MODULE> [RECIPE] [ARGS]...
+
+Recipes:
+  fmt [FILES]...  Format source files
+  greet [NAME]    Print a greeting, written in
+                  Python
+  clean           Remove build output
+  check           Everything needed before a
+                  release [default]
+
+Build:
+  build           Compile the project [alias: b]
+  test [FILTER]   Run the test suite
+
+Deploy:
+  deploy <ENV>    Deploy a release to an
+                  environment
+  docker          Container image tasks
+                  [2 recipes]
+
+Modules:
+  db              Database tasks [4 recipes]
+
+Options:
+  -f, --file <PATH>    Use this jigfile. By
+                       default jig looks for
+                       `jigfile`, `Jigfile` or
+                       `.jigfile` in the working
+                       directory and then in each
+                       parent directory.
+  -n, --dry-run        Print each script instead
+                       of running it (backticks
+                       are still evaluated).
+                       Dependencies are included.
+                       Backtick commands in
+                       variables and defaults do
+                       run, because the scripts
+                       are built from their
+                       output.
+  -x, --trace          Print each script before
+                       running it
+  -q, --quiet          Suppress jig's own output.
+                       Errors and the recipes' own
+                       output are still shown.
+  -y, --yes            Answer yes to confirmation
+                       prompts. Needed to run a
+                       recipe marked `[confirm]`
+                       when stdin is not a
+                       terminal.
+      --color <WHEN>   Colour jig's output. `auto`
+                       colours a stream only when
+                       it is a terminal, and
+                       honours `NO_COLOR`,
+                       `CLICOLOR_FORCE` and
+                       `TERM=dumb`.
+                       [default: auto]
+                       [possible values: auto,
+                       always, never]
+
+Commands:
+  -l, --list           List every recipe,
+                       including those in modules.
+                       Follow it with a module
+                       name to list only that
+                       module.
+      --choose         Pick a recipe to run from a
+                       filterable list. Type to
+                       narrow the list, move with
+                       the arrow keys, Enter runs
+                       the recipe and asks for any
+                       required arguments.
+      --show <RECIPE>  Print a recipe's source.
+                       Name a recipe in a module
+                       as `db::migrate` or
+                       `db migrate`.
+      --dump           Print the schema of all
+                       recipes as JSON
+      --ui             Serve the web UI
+      --port <PORT>    Port for the web UI
+                       [with --ui]
+      --no-open        Do not open the web UI in a
+                       browser [with --ui]
+      --completions <SHELL>
+                       Print a shell completion
+                       script. Load it with
+                       `source <(jig --completions
+                       bash)`, likewise for zsh,
+                       or
+                       `jig --completions fish |
+                       source`.
+                       [possible values: bash,
+                       zsh, fish]
+      --init           Write a starter jigfile
+  -h, --help           Print help (see a summary
+                       with `-h`)
+  -V, --version        Print version
+
+Jigfile: jigfile
+
+See `jig <RECIPE> --help` for a recipe's arguments
+and options.

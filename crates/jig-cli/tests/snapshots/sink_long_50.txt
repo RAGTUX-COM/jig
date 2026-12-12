@@ -1,0 +1,77 @@
+Convert a file between formats
+
+Reads the input, converts it and writes the
+result.
+
+- lossless where the formats allow
+- streaming, so large files are fine
+
+    jig convert in.json --out dist
+
+Usage: jig convert [OPTIONS] --out <DIR>
+           --key <SECRET> <INPUT> [COUNT] [SCALE]
+           [STRICT] [EXTRA]...
+
+Arguments:
+  <INPUT>               File to read
+                        [existing file]
+  [COUNT]               How many times to run
+                        [default: 1] [integer]
+  [SCALE]               Scale factor
+                        [default: value of
+                        default_scale]
+                        [range: 0.0..1.0]
+  [STRICT]              [default: true]
+                        [possible values: true,
+                        false]
+  [EXTRA]...            Passed through untouched
+
+Options:
+  -o, --out <DIR>       Where to write
+                        [existing directory]
+                        [required]
+      --format <FORMAT>
+                        Output format
+
+                        Every format carries the
+                        same data. Pick `toml` for
+                        people and `json` for
+                        programs. [default: json]
+                        [possible values: json,
+                        yaml, toml]
+  -l, --level <INT>     Compression level
+                        [default: 3] [min: 0]
+      --limit <INT>     [default: 10] [max: 10]
+      --ratio <FLOAT>   [default: 1.5]
+      --branch <STRING>
+                        Branch to read from
+                        [default: `git branch
+                        --show-current`]
+  -u, --user <STRING>   Who is converting
+                        [env: USER]
+      --key <SECRET>    Signing key [required]
+  -I, --include <PATH>  Directories to search
+                        [default: src, lib]
+                        [must exist] [repeatable]
+  -v, --verbose         Say more
+      --cache, --no-cache
+                        Use the build cache
+                        [default: true]
+      --a-rather-long-option-name <STRING>
+                        Wider than the column
+                        allows [default: x]
+  -h, --help            Print help (see a summary
+                        with `-h`)
+
+Examples:
+  # Convert one file
+  $ jig convert data.json --out dist --format \
+        yaml
+
+  # Everything at once, with a description long
+  # enough that it cannot sit beside the command
+  $ jig convert data.json 3 0.5 --out dist --key \
+        "$KEY" -I src -I vendor --verbose
+
+Aliases: conv, cv
+Defined in: jigfile:12

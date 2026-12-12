@@ -1,0 +1,77 @@
+# Demo jigfile exercising every language feature. Used as a test fixture.
+
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+version := `echo 1.4.2`
+export APP_NAME := "demo"
+out_dir := "out" / os()
+
+# Database tasks
+mod db
+
+# Container image tasks
+[group("deploy")]
+mod docker "containers.jig"
+
+alias b := build
+
+# Compile the project
+[group("build")]
+build(--release, --target: "linux" | "macos" | "windows" = os()):
+    echo "building {{version}} for $target" {{--release}}
+
+# Run the test suite
+#
+# Tests run in parallel. Pass a filter to run a subset.
+[group("build")]
+[example("jig test parser --jobs 4")]
+[example("jig test --nocapture", "Show output from passing tests")]
+test(
+    filter: string = "",                  # Only run tests matching this
+    --jobs -j: int(1..) = num_cpus(),     # Parallel test threads
+    --nocapture,                          # Show test output
+    --color: bool = true,                 # Colour the test output
+): build
+    echo "testing" {{filter}} {{--jobs}} {{--nocapture}}
+
+# Deploy a release to an environment
+[group("deploy")]
+[confirm("Deploy {{version}} to {{env}}?")]
+[example("jig deploy prod --replicas 4 --dry-run")]
+deploy(
+    env: "dev" | "staging" | "prod",          # Target environment
+    --branch -b: choices(`printf 'main\ndevelop\n'`)
+        = "main",                             # Branch to deploy
+    --replicas -r: int(1..16) = 2,            # Instances to run
+    --ratio: float(0.0..1.0) = 0.5,           # Share of traffic to shift
+    --tag -t: [string] = [],                  # Extra image tags (repeatable)
+    --config -c: path = "deploy.toml",        # Deployment config
+    --token: secret = env("DEPLOY_TOKEN", ""),  # API token
+    --dry-run,                                # Print the plan, change nothing
+): (build --release) test
+    echo "deploying to $env on {{branch}}" {{--replicas}} {{--tag}} {{--dry-run}}
+    if [ -n "$token" ]; then echo "token supplied"; fi
+
+# Format source files
+fmt(files: [path] = ["."]):
+    echo formatting {{files}}
+
+# Print a greeting, written in Python
+greet(name: string = "world", --shout):
+    #!/usr/bin/env python3
+    import os
+    msg = f"hello {os.environ['name']}"
+    print(msg.upper() if os.environ["shout"] == "true" else msg)
+
+# Remove build output
+[confirm]
+clean:
+    echo "removing {{out_dir}}"
+
+[private]
+_setup:
+    echo "internal setup"
+
+# Everything needed before a release
+[default]
+check: build test

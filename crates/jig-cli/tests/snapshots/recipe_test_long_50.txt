@@ -1,0 +1,31 @@
+Run the test suite
+
+Tests run in parallel. Pass a filter to run a
+subset.
+
+Usage: jig test [OPTIONS] [FILTER]
+
+Arguments:
+  [FILTER]          Only run tests matching this
+
+Options:
+  -j, --jobs <INT>  Parallel test threads
+                    [default: value of num_cpus()]
+                    [range: 1..64]
+      --nocapture   Show test output
+      --color, --no-color
+                    Colour the test output
+                    [default: true]
+  -h, --help        Print help (see a summary with
+                    `-h`)
+
+Examples:
+  $ jig test parser --jobs 4
+
+  # Show output from passing tests
+  $ jig test --nocapture
+
+Dependencies:
+  build
+
+Defined in: jigfile:29

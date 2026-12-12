@@ -1,0 +1,6 @@
+? Choose a recipe
+› bu
+❯ build         Compile the project
+  docker build  Build the image
+  clean         Remove build output
+  3 of 13 · ↑↓ move · enter select · esc cancel

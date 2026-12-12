@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>jig</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="app.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<div id="banner" class="banner" role="alert" hidden>
+  <strong id="banner-title" class="banner-title"></strong>
+  <pre id="banner-text" class="banner-text"></pre>
+</div>
+<div class="layout">
+  <aside class="sidebar">
+    <header class="brand">
+      <span class="logo" aria-hidden="true">jig</span>
+      <span id="project" class="project">connecting</span>
+    </header>
+    <div class="search">
+      <label for="search" class="visually-hidden">Search recipes</label>
+      <input id="search" type="search" placeholder="Search recipes" autocomplete="off" spellcheck="false">
+      <kbd class="search-key" aria-hidden="true">/</kbd>
+    </div>
+    <nav id="tree" class="tree" aria-label="Recipes"></nav>
+    <section class="history" aria-labelledby="history-title">
+      <h2 id="history-title" class="side-heading">Recent runs</h2>
+      <ol id="history" class="history-list"></ol>
+    </section>
+  </aside>
+  <main id="main" class="main" tabindex="-1">
+    <div id="view" class="view"></div>
+  </main>
+</div>
+<dialog id="confirm" class="dialog" aria-labelledby="confirm-title">
+  <h2 id="confirm-title" class="dialog-title">Run this recipe?</h2>
+  <p id="confirm-text" class="dialog-text"></p>
+  <code id="confirm-command" class="cmd-inline"></code>
+  <div class="dialog-actions">
+    <button type="button" id="confirm-no" class="btn">Cancel</button>
+    <button type="button" id="confirm-yes" class="btn primary">Run</button>
+  </div>
+</dialog>
+</body>
+</html>

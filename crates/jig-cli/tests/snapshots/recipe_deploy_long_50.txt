@@ -1,0 +1,42 @@
+Deploy a release to an environment
+
+Usage: jig deploy [OPTIONS] <ENV>
+
+Arguments:
+  <ENV>                 Target environment
+                        [possible values: dev,
+                        staging, prod]
+
+Options:
+  -b, --branch <BRANCH>
+                        Branch to deploy
+                        [default: main]
+                        [values from: `printf
+                        'main\ndevelop\n'`]
+  -r, --replicas <INT>  Instances to run
+                        [default: 2]
+                        [range: 1..16]
+      --ratio <FLOAT>   Share of traffic to shift
+                        [default: 0.5]
+                        [range: 0.0..1.0]
+  -t, --tag <STRING>    Extra image tags
+                        (repeatable) [repeatable]
+  -c, --config <PATH>   Deployment config
+                        [default: deploy.toml]
+      --token <SECRET>  API token
+                        [env: DEPLOY_TOKEN]
+      --dry-run         Print the plan, change
+                        nothing
+  -h, --help            Print help (see a summary
+                        with `-h`)
+
+Examples:
+  $ jig deploy prod --replicas 4 --dry-run
+
+Dependencies:
+  build --release
+  test
+
+Confirm: asks before running; pass `jig --yes` to
+         skip the question
+Defined in: jigfile:41
