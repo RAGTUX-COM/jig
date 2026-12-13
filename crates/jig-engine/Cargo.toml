@@ -2,6 +2,7 @@
 name = "jig-engine"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 description = "Loads, checks, evaluates and runs jigfiles"
 
 [dependencies]

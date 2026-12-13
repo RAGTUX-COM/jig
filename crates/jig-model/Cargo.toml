@@ -2,6 +2,7 @@
 name = "jig-model"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 description = "Shared data model for jig: AST, schema, values, diagnostics and run events"
 
 [dependencies]
