@@ -11,6 +11,8 @@
 
 **Documentation: <https://jig.ragtux.com>**
 
+**Discord: <https://discord.gg/TeaYB7ArbJ>**
+
 A command runner in the spirit of [`just`](https://github.com/casey/just),
 with typed parameters. Each recipe declares its arguments once, and jig
 turns that into real command-line flags, per-recipe help, shell completion,
