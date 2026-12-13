@@ -181,3 +181,7 @@ crates/
 ```
 
 Run the tests with `cargo test --workspace`.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE).

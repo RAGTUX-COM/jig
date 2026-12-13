@@ -2,6 +2,7 @@
 name = "jig-syntax"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 [dependencies]
 jig-model.workspace = true
