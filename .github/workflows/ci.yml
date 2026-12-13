@@ -1,0 +1,68 @@
+# Runs on pushes to main and on pull requests, or by hand on any branch (Actions, Run
+# workflow). Branches are tested through their pull request, so a PR branch is not built twice.
+#
+# Linux, the target of jig's release build: formatting, lints with warnings as errors and every
+# crate's tests. The runner's `sh` is dash, as on Debian and Ubuntu; the test job adds zsh so the
+# interpolation tests run against dash, bash and zsh, as .forgejo/workflows/ci.yml does.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch ends the run of the older one.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  fmt:
+    name: rustfmt
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The toolchain rust-toolchain.toml asks for
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - run: cargo fmt --all --check
+
+  test:
+    name: lint and test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      # bash, dash and python3 are on the image already; recipes in the tests also run zsh.
+      - name: Install the shells under test
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends zsh
+
+      - name: The toolchain rust-toolchain.toml asks for
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: ci-linux-x64-${{ hashFiles('Cargo.lock') }}
+          restore-keys: ci-linux-x64-
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      # Every crate's tests run even after one fails, so a run shows all of them.
+      - name: Test
+        run: cargo test --workspace --locked --no-fail-fast
