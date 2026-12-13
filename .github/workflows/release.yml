@@ -1,0 +1,181 @@
+# Release builds, triggered by pushing a `v*` tag to GitHub.
+#
+#   git tag -a v0.2.0 -m "jig 0.2.0" && git push origin v0.2.0
+#
+# Builds one archive, the same shape as the hand-made v0.1.0: a statically linked x86_64 Linux
+# binary (musl), alone at the top of the tarball, no directory around it:
+#
+#   jig-<version>-x86_64-unknown-linux-musl.tar.gz    jig
+#   SHA256SUMS                                        sha256sum's output over the archive
+#
+# The publish job attests the archive's build provenance, signed through GitHub's Sigstore
+# instance and tied to this workflow run and commit. Anyone can check a download came from here
+# with
+#   gh attestation verify jig-<version>-x86_64-unknown-linux-musl.tar.gz --repo RAGTUX-COM/jig
+#
+# If no release exists for the tag yet, this makes a draft one with the archive and SHA256SUMS
+# attached and placeholder notes. The maintainer writes the notes, as for v0.1.0, and publishes
+# it by hand. If a release for the tag already exists (a draft from an earlier run, or one made
+# by hand), the files are uploaded to it, replacing any of the same name, and its notes and
+# draft state are left as they are.
+#
+# A pull request that changes this file runs the build as a dry run: the archive is built,
+# checked and kept as a workflow artifact, and the tag check and publish job are skipped.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths: [.github/workflows/release.yml]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  TARGET: x86_64-unknown-linux-musl
+
+jobs:
+  # Fail before building if the tag and the workspace version disagree: the archive is named
+  # from the version and the binary reports the manifest version, so they have to match.
+  version:
+    name: Tag matches Cargo.toml
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compare
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          manifest=$(sed -n '/^\[workspace\.package\]/,/^\[/p' Cargo.toml \
+            | sed -n 's/^version = "\(.*\)"$/\1/p')
+          echo "tag=$tag manifest=$manifest"
+          if [ "$tag" != "$manifest" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match workspace version $manifest"
+            exit 1
+          fi
+
+  build:
+    name: x86_64-unknown-linux-musl
+    needs: version
+    # On a pull request the version job is skipped, which would skip this one too; run unless
+    # the version check actually failed.
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      # musl-gcc, for any C a dependency's build script compiles for the target.
+      - name: Install musl-tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends musl-tools
+
+      - name: The toolchain rust-toolchain.toml asks for, with the musl target
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add "$TARGET"
+
+      # No build cache: the release binary is built from a clean target directory, so nothing
+      # another run left behind can end up in it.
+      - name: Build
+        run: cargo build --release --locked --target "$TARGET" -p jig
+
+      # v0.1.0 is a static-pie executable: no program interpreter and no shared libraries.
+      # `file` and `ldd` are printed for the log; readelf decides.
+      - name: Check the binary is static
+        run: |
+          set -euo pipefail
+          bin="target/$TARGET/release/jig"
+          file "$bin"
+          ldd "$bin" || true
+          if readelf -lW "$bin" | grep -q 'INTERP'; then
+            echo "::error::$bin has a program interpreter: it is dynamically linked"
+            exit 1
+          fi
+          if readelf -dW "$bin" | grep -q '(NEEDED)'; then
+            readelf -dW "$bin" | grep '(NEEDED)'
+            echo "::error::$bin needs shared libraries: it is dynamically linked"
+            exit 1
+          fi
+
+      # The archive is named from the workspace version, which on a tag the version job has
+      # already matched against the tag; the binary has to report that same version.
+      - name: Package
+        id: package
+        run: |
+          set -euo pipefail
+          version=$(sed -n '/^\[workspace\.package\]/,/^\[/p' Cargo.toml \
+            | sed -n 's/^version = "\(.*\)"$/\1/p')
+          bin="target/$TARGET/release/jig"
+          reported=$("$bin" --version)
+          echo "$reported"
+          if [ "$reported" != "jig $version" ]; then
+            echo "::error::binary reports '$reported', expected 'jig $version'"
+            exit 1
+          fi
+          name="jig-$version-$TARGET.tar.gz"
+          mkdir -p dist
+          # Only the binary, at the top level, as in v0.1.0. Owner and group are zeroed so the
+          # runner's user does not show up in the listing.
+          tar -C "target/$TARGET/release" --owner=0 --group=0 --numeric-owner \
+            -czf "dist/$name" jig
+          tar -tvzf "dist/$name"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: jig-${{ env.TARGET }}
+          path: dist/${{ steps.package.outputs.name }}
+          if-no-files-found: error
+
+  publish:
+    name: Publish release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    # Only this job writes: contents for the release, id-token for the OIDC token Sigstore
+    # certifies, and attestations to store the result on the repository.
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      # The archives by name, so SHA256SUMS never lists itself. Same format as v0.1.0's:
+      # sha256sum's own output, so `sha256sum -c SHA256SUMS` checks it.
+      - name: Checksums
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum jig-*.tar.gz > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Attest build provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: dist/jig-*.tar.gz
+
+      # gh finds a draft release by its tag name too, so a re-run after a draft was made
+      # uploads to that draft rather than making a second one.
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          ls -l dist
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" --draft --verify-tag \
+              --title "jig ${TAG#v}" \
+              --notes "Draft made by the release workflow. Write the notes before publishing." \
+              dist/*
+          fi
