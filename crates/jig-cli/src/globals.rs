@@ -39,6 +39,7 @@ pub(crate) const DUMP: &str = "dump";
 pub(crate) const UI: &str = "ui";
 pub(crate) const PORT: &str = "port";
 pub(crate) const NO_OPEN: &str = "no-open";
+pub(crate) const LSP: &str = "lsp";
 pub(crate) const COMPLETIONS: &str = "completions";
 pub(crate) const INIT: &str = "init";
 pub(crate) const HELP: &str = "help";
@@ -88,6 +89,11 @@ pub(crate) const GLOBALS: &[GlobalOpt] = &[
     cmd(UI, None, None, "Serve the web UI"),
     GlobalOpt { notes: &["[with --ui]"], ..cmd(PORT, None, Some("PORT"), "Port for the web UI") },
     GlobalOpt { notes: &["[with --ui]"], ..cmd(NO_OPEN, None, None, "Do not open the web UI in a browser") },
+    GlobalOpt {
+        more: "jig's own errors and warnings on each jigfile the editor opens, as it is typed, over the Language \
+               Server Protocol on stdin and stdout. No recipe and no backtick runs.",
+        ..cmd(LSP, None, None, "Serve jigfile diagnostics to an editor")
+    },
     GlobalOpt {
         more: "Load it with `source <(jig --completions bash)`, likewise for zsh, or `jig --completions fish | source`.",
         notes: &["[possible values: bash, zsh, fish]"],

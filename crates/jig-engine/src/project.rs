@@ -4,7 +4,7 @@ use crate::args::{self, ArgumentError};
 use crate::check;
 use crate::eval::{DotenvSpec, Globals, ModuleScope, Runtime};
 use crate::exec::StdioMode;
-use crate::load::{self, ParseFn};
+use crate::load::{self, Overlay, ParseFn};
 use crate::lower;
 use crate::run;
 use jig_model::ast::{self, Expr};
@@ -169,12 +169,19 @@ fn in_source_order(diagnostics: &mut [Diagnostic]) {
 impl Project {
     /// Load, parse and check the jigfile at `jigfile` and all its modules.
     pub fn load(jigfile: &Path) -> Result<Project, LoadError> {
-        Project::load_with(jigfile, crate::parse_source)
+        Project::load_with(jigfile, crate::parse_source, &Overlay::new())
     }
 
-    pub(crate) fn load_with(jigfile: &Path, parse: ParseFn) -> Result<Project, LoadError> {
+    /// [`Project::load`], with the texts in `overlay` read in place of the
+    /// files they stand for: an editor's unsaved documents. Loading
+    /// evaluates only constants, so it runs no command.
+    pub fn load_overlaid(jigfile: &Path, overlay: &Overlay) -> Result<Project, LoadError> {
+        Project::load_with(jigfile, crate::parse_source, overlay)
+    }
+
+    pub(crate) fn load_with(jigfile: &Path, parse: ParseFn, overlay: &Overlay) -> Result<Project, LoadError> {
         let jigfile = std::path::absolute(jigfile).unwrap_or_else(|_| jigfile.to_path_buf());
-        let loaded = load::load(&jigfile, parse);
+        let loaded = load::load(&jigfile, parse, overlay);
         let mut diagnostics = loaded.diagnostics;
         let sources = loaded.sources;
         if diagnostics.iter().any(Diagnostic::is_error) {

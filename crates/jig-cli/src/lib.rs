@@ -37,7 +37,7 @@
 //!         let status = project.run(&invocation, &options(flags), &mut sink);
 //!         std::process::exit(status.exit_code());
 //!     }
-//!     Ok(other) => { /* Dump, Show, Ui, Completions, Init */ }
+//!     Ok(other) => { /* Dump, Show, Ui, Lsp, Completions, Init */ }
 //!     Err(err) => {
 //!         eprint!("{err}");
 //!         std::process::exit(err.exit_code());

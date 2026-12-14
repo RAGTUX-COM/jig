@@ -21,6 +21,7 @@ Commands:
       --ui                   Serve the web UI
       --port <PORT>          Port for the web UI [with --ui]
       --no-open              Do not open the web UI in a browser [with --ui]
+      --lsp                  Serve jigfile diagnostics to an editor
       --completions <SHELL>  Print a shell completion script
                              [possible values: bash, zsh, fish]
       --init                 Write a starter jigfile

@@ -81,6 +81,14 @@ Commands:
                        [with --ui]
       --no-open        Do not open the web UI in a
                        browser [with --ui]
+      --lsp            Serve jigfile diagnostics
+                       to an editor. jig's own
+                       errors and warnings on each
+                       jigfile the editor opens,
+                       as it is typed, over the
+                       Language Server Protocol on
+                       stdin and stdout. No recipe
+                       and no backtick runs.
       --completions <SHELL>
                        Print a shell completion
                        script. Load it with

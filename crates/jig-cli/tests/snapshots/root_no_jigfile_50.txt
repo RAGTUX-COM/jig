@@ -31,6 +31,8 @@ Commands:
                        [with --ui]
       --no-open        Do not open the web UI in a
                        browser [with --ui]
+      --lsp            Serve jigfile diagnostics
+                       to an editor
       --completions <SHELL>
                        Print a shell completion
                        script

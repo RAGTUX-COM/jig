@@ -131,6 +131,7 @@ before the recipe name.
 | `--show <RECIPE>` | Print a recipe's source |
 | `--dump` | Print the schema of all recipes as JSON |
 | `--ui` | Serve the web UI (`--port`, `--no-open`) |
+| `--lsp` | Serve jigfile diagnostics to an editor |
 | `--completions <SHELL>` | Print a completion script for bash, zsh or fish |
 
 Colour is on when the output is a terminal and follows the terminal's
@@ -158,6 +159,44 @@ The server runs commands, so it binds to localhost only, requires a
 per-process token (carried in the printed URL), and rejects requests from
 other origins.
 
+## Editors
+
+`jig --lsp` is a language server for jigfiles: as you type, the editor
+shows the errors and warnings jig itself would report, in the jigfile and
+in its modules, with the unsaved text checked. It runs no recipe and no
+backtick. It reports diagnostics and nothing else; point an editor's LSP
+client at `jig --lsp` for files named `jigfile`, `Jigfile`, `.jigfile` and
+`*.jig`.
+
+Neovim (0.11 or later), in `init.lua`:
+
+```lua
+vim.filetype.add({
+  extension = { jig = "jig" },
+  filename = { jigfile = "jig", Jigfile = "jig", [".jigfile"] = "jig" },
+})
+vim.lsp.config("jig", { cmd = { "jig", "--lsp" }, filetypes = { "jig" } })
+vim.lsp.enable("jig")
+```
+
+Helix, in `~/.config/helix/languages.toml`:
+
+```toml
+[language-server.jig]
+command = "jig"
+args = ["--lsp"]
+
+[[language]]
+name = "jig"
+scope = "source.jig"
+file-types = ["jig", { glob = "jigfile" }, { glob = "Jigfile" }, { glob = ".jigfile" }]
+comment-token = "#"
+language-servers = ["jig"]
+```
+
+[`editors/tree-sitter-jig`](editors/tree-sitter-jig) is a tree-sitter
+grammar with a highlight query, for syntax highlighting.
+
 ## Trust
 
 A jigfile is code and is trusted like a Makefile; argument values are data
@@ -178,6 +217,8 @@ crates/
   jig-cli      Argument parsing, help, diagnostics, prompts, completion
   jig-server   Web UI and JSON API
   jig          The binary
+editors/
+  tree-sitter-jig  The grammar for editors (not part of the workspace)
 ```
 
 Run the tests with `cargo test --workspace`.
