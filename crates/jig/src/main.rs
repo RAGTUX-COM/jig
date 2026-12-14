@@ -2,6 +2,7 @@
 //! server together. See `docs/DESIGN.md` section 3 for the flow.
 
 mod backend;
+mod lsp;
 
 use jig_cli::{Action, CliError, CliErrorKind, Context, PromptOutcome, RunFlags, TerminalSink};
 use jig_engine::{LoadError, Project, RunOptions, StdioMode, find_jigfile};
@@ -46,8 +47,9 @@ fn run() -> i32 {
         Err(e) => return fail(&ctx, &format!("cannot determine the working directory: {e}")),
     };
 
-    // `--version`, `--init` and printing a completion script never need the jigfile.
-    let needs_jigfile = !(early.version || early.init || early.completions);
+    // `--version`, `--init`, printing a completion script and `--lsp` (each
+    // document finds its own) never need the jigfile.
+    let needs_jigfile = !(early.version || early.init || early.completions || early.lsp);
     let jigfile = if needs_jigfile { early.file.clone().or_else(|| find_jigfile(&cwd)) } else { None };
     let (project, load_error) = match jigfile.as_deref().map(Project::load) {
         None => (None, None),
@@ -161,6 +163,7 @@ impl App {
                 }
             }
             Action::Ui { port, open } => self.serve(port, open),
+            Action::Lsp => lsp::serve(),
         }
     }
 

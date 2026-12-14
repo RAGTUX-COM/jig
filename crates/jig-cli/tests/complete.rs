@@ -55,7 +55,7 @@ fn description(line: &str, value: &str) -> Option<String> {
         .description
 }
 
-const GLOBAL_LONGS: [&str; 17] = [
+const GLOBAL_LONGS: [&str; 18] = [
     "--file",
     "--dry-run",
     "--trace",
@@ -69,6 +69,7 @@ const GLOBAL_LONGS: [&str; 17] = [
     "--ui",
     "--port",
     "--no-open",
+    "--lsp",
     "--completions",
     "--init",
     "--help",

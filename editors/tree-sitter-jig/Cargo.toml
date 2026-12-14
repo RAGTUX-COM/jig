@@ -1,0 +1,27 @@
+[package]
+name = "tree-sitter-jig"
+description = "The jigfile language for tree-sitter"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+keywords = ["incremental", "parsing", "tree-sitter", "jig"]
+categories = ["parsing", "text-editors"]
+build = "bindings/rust/build.rs"
+include = ["bindings/rust/*", "grammar.js", "queries/*", "src/*", "LICENSE"]
+publish = false
+
+[lib]
+path = "bindings/rust/lib.rs"
+
+[dependencies]
+tree-sitter-language = "0.1"
+
+[build-dependencies]
+cc = "1.2"
+
+[dev-dependencies]
+tree-sitter = "0.25"
+
+# Not a member of jig's workspace: an editor's crate, built by the editors
+# that take it.
+[workspace]

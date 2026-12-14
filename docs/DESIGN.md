@@ -450,6 +450,7 @@ are only recognised before the first recipe or module name:
 | `--dump` | Print the schema as JSON |
 | `--show <RECIPE>` | Print a recipe's source |
 | `--ui`, `--port <N>`, `--no-open` | Serve the web UI |
+| `--lsp` | Serve diagnostics to an editor over the Language Server Protocol |
 | `--choose` | Pick a recipe from a fuzzy-filtered list |
 | `--completions <SHELL>` | Print a completion script for `bash`, `zsh` or `fish` |
 | `--init` | Write a starter jigfile |
@@ -484,6 +485,14 @@ Behaviour:
   errors, a missing jigfile and errors raised before a script runs.
 - Colour uses only the 16 ANSI colours and text attributes so it follows the
   terminal theme.
+- `--lsp` speaks the Language Server Protocol on stdin and stdout and needs
+  no jigfile of its own. Each document an editor opens is checked under the
+  nearest root jigfile above it that reaches it through `mod` or `import`
+  (else as a root itself), with the open documents read in place of the
+  disk's, and what loading finds is published per file: on open, on each
+  change (full-text sync) and on save. Loading evaluates only constants, so
+  no recipe and no backtick runs. Positions are UTF-8 when the editor offers
+  it, else UTF-16. Diagnostics are all it serves.
 
 ## 3. Architecture
 

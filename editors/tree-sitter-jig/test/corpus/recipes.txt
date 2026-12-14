@@ -1,0 +1,125 @@
+================================================================================
+A recipe without a body before one with a body
+================================================================================
+
+check: (fmt --check) test # all of them
+fmt(--check):
+    cargo fmt {{--check}}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (recipe
+    (identifier)
+    (dependency
+      (path
+        (identifier))
+      (flag_argument
+        (flag)))
+    (dependency
+      (path
+        (identifier)))
+    (comment))
+  (recipe
+    (identifier)
+    (parameters
+      (option
+        (flag)))
+    (body
+      (text)
+      (forward
+        (flag)))))
+
+================================================================================
+A body with blank lines, every interpolation and a column-one comment after it
+================================================================================
+
+run(args: [string] = []):
+    echo {{args}}
+
+    echo {{{args}}} {{{{ literal
+    # {{args}} in the script's comment
+# the body has ended
+version:
+    echo 1
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (recipe
+    (identifier)
+    (parameters
+      (positional
+        (identifier)
+        (list_type
+          (type_identifier))
+        (list)))
+    (body
+      (text)
+      (interpolation
+        (identifier))
+      (text)
+      (raw_interpolation
+        (identifier))
+      (text)
+      (interpolation
+        (identifier))
+      (text)))
+  (comment)
+  (recipe
+    (identifier)
+    (body
+      (text))))
+
+================================================================================
+Items and expressions
+================================================================================
+
+set export
+version := `git describe --tags`
+export out := "out" / os()
+x := if a == "b" { "c\n" } else { 'd' }
+[group("db")]
+mod db "db.jig"
+alias b := build
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (setting
+    (identifier))
+  (variable
+    (identifier)
+    (backtick
+      (string_content)))
+  (variable
+    (identifier)
+    (binary_expression
+      (string
+        (string_content))
+      (call
+        (identifier))))
+  (variable
+    (identifier)
+    (if_expression
+      (binary_expression
+        (identifier)
+        (string
+          (string_content)))
+      (string
+        (string_content)
+        (escape_sequence))
+      (raw_string)))
+  (module
+    (attributes
+      (attribute
+        (identifier)
+        (string
+          (string_content))))
+    (identifier)
+    (string
+      (string_content)))
+  (alias
+    (identifier)
+    (path
+      (identifier))))

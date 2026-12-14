@@ -1,0 +1,120 @@
+# Development tasks for jig itself. Run `jig` for the same checks CI runs.
+
+# The workspace version, from [workspace.package] in Cargo.toml
+version := `sed -n '/^\[workspace\.package\]/,/^\[/p' Cargo.toml | sed -n 's/^version = "\(.*\)"$/\1/p'`
+
+# Every crate under crates/, for --package
+crates := `ls crates`
+
+# Rust target of the release archive
+release_target := "x86_64-unknown-linux-musl"
+
+# rustfmt, clippy and the tests, as CI runs them
+[default]
+[group("check")]
+check: (fmt --check) clippy test
+
+# Format the workspace
+[group("check")]
+[example("jig fmt --check")]
+fmt(--check):    # Report unformatted files instead of rewriting them
+    cargo fmt --all {{--check}}
+
+# Lint every crate and target, warnings as errors
+[group("check")]
+clippy:
+    cargo clippy --workspace --all-targets --locked -- -D warnings
+
+# Run the tests
+#
+# With no --package every crate is tested. Every crate's tests run even
+# after one fails. The interpolation tests also run recipes under bash and
+# zsh when those are installed.
+[group("check")]
+[example("jig test", "Every crate, as CI does")]
+[example("jig test -p jig-engine quoting", "One crate, tests whose name contains `quoting`")]
+[example("jig test -p jig signals --nocapture")]
+test(
+    filter: [string] = [],                    # Only run tests whose names contain this
+    --package -p: [choices(crates)] = [],     # Crates to test (repeatable); all when omitted
+    --nocapture,                              # Show output from passing tests
+):
+    if [ -z "$package" ]; then scope=--workspace; else scope=; fi
+    cargo test $scope {{--package}} --locked --no-fail-fast -- {{--nocapture}} {{filter}}
+
+# Build the jig binary
+[group("build")]
+build(--release):    # Optimised build, as shipped
+    cargo build -p jig --locked {{--release}}
+
+# Run jig from source; arguments after `--` go to jig
+[group("build")]
+[example("jig run -- --list")]
+[example("jig run -- -f examples/demo/jigfile deploy -h")]
+run(args: [string] = []):
+    cargo run -q -p jig --locked -- {{args}}
+
+# Build the API docs
+[group("build")]
+doc(--open):    # Open them in a browser
+    cargo doc --workspace --no-deps --locked {{--open}}
+
+# Install a release build of jig
+[group("build")]
+install(
+    --dest -d: path(dir) = env("HOME") / ".local/bin",    # Directory to install into
+): (build --release)
+    # Copy then rename, so a jig that is running is not overwritten in place.
+    cp target/release/jig "$dest/jig.new"
+    mv -f "$dest/jig.new" "$dest/jig"
+    "$dest/jig" --version
+
+# Print every kind of CLI output against the demo jigfile, to judge the look
+[group("try")]
+[example("jig preview")]
+[example("jig preview -- --width 50 help errors")]
+[example("jig preview -- jig --choose", "Act like the real binary on the demo")]
+preview(args: [string] = []):
+    cargo run -q -p jig-cli --example preview -- {{args}}
+
+# Serve the web UI against a hand-written schema, without the engine
+[group("try")]
+ui-demo(
+    --port: int(1..65535) = 8040,    # Port on 127.0.0.1
+    --no-open,                       # Do not open a browser
+):
+    cargo run -q -p jig-server --example demo -- {{--port}} {{--no-open}}
+
+# Build the release archive locally, as the release workflow does
+#
+# Needs the musl target (`rustup target add x86_64-unknown-linux-musl`)
+# and musl-gcc. Writes dist/jig-<version>-<target>.tar.gz and SHA256SUMS.
+[group("release")]
+dist:
+    cargo build --release --locked --target {{release_target}} -p jig
+    bin=target/{{release_target}}/release/jig
+    if readelf -lW "$bin" | grep -q INTERP || readelf -dW "$bin" | grep -q '(NEEDED)'; then
+        echo "$bin is dynamically linked" >&2
+        exit 1
+    fi
+    reported=$("$bin" --version)
+    if [ "$reported" != "jig {{version}}" ]; then
+        echo "binary reports '$reported', expected 'jig {{version}}'" >&2
+        exit 1
+    fi
+    mkdir -p dist
+    name="jig-{{version}}-{{release_target}}.tar.gz"
+    tar -C "target/{{release_target}}/release" --owner=0 --group=0 --numeric-owner -czf "dist/$name" jig
+    (cd dist && sha256sum jig-*.tar.gz > SHA256SUMS)
+    ls -l dist
+
+# Print the workspace version
+[group("release")]
+version:
+    echo {{version}}
+
+# Remove build output
+[confirm("Remove target/ and dist/?")]
+clean:
+    cargo clean
+    rm -rf dist

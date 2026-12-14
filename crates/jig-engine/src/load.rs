@@ -2,6 +2,7 @@
 
 use jig_model::ast;
 use jig_model::{Diagnostic, FileId, SourceMap, Span};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 /// The names a root jigfile may have, in order of preference.
@@ -55,19 +56,60 @@ pub(crate) struct Loaded {
     pub diagnostics: Vec<Diagnostic>,
 }
 
+/// Texts that stand in for files on disk: an editor's unsaved documents,
+/// keyed by the files' canonical paths.
+#[derive(Clone, Debug, Default)]
+pub struct Overlay {
+    texts: HashMap<PathBuf, String>,
+}
+
+impl Overlay {
+    pub fn new() -> Overlay {
+        Overlay::default()
+    }
+
+    /// `text` is read in place of the file at `path`, which need not exist.
+    pub fn insert(&mut self, path: &Path, text: String) {
+        self.texts.insert(canonical(path), text);
+    }
+
+    pub fn remove(&mut self, path: &Path) {
+        self.texts.remove(&canonical(path));
+    }
+
+    fn get(&self, path: &Path) -> Option<&str> {
+        if self.texts.is_empty() {
+            return None;
+        }
+        self.texts.get(&canonical(path)).map(String::as_str)
+    }
+
+    /// Whether `path` is a file, on disk or here.
+    fn is_file(&self, path: &Path) -> bool {
+        self.get(path).is_some() || path.is_file()
+    }
+}
+
 /// Read the root jigfile and every file it reaches through `mod` and `import`.
-pub(crate) fn load(jigfile: &Path, parse: ParseFn) -> Loaded {
-    let mut loader =
-        Loader { sources: SourceMap::new(), modules: Vec::new(), diagnostics: Vec::new(), parse, active: Vec::new() };
+pub(crate) fn load(jigfile: &Path, parse: ParseFn, overlay: &Overlay) -> Loaded {
+    let mut loader = Loader {
+        sources: SourceMap::new(),
+        modules: Vec::new(),
+        diagnostics: Vec::new(),
+        parse,
+        overlay,
+        active: Vec::new(),
+    };
     loader.module(jigfile.to_path_buf(), String::new(), Vec::new(), None);
     Loaded { sources: loader.sources, modules: loader.modules, diagnostics: loader.diagnostics }
 }
 
-struct Loader {
+struct Loader<'a> {
     sources: SourceMap,
     modules: Vec<RawModule>,
     diagnostics: Vec<Diagnostic>,
     parse: ParseFn,
+    overlay: &'a Overlay,
     /// Canonical paths of the files currently being loaded, outermost first.
     active: Vec<PathBuf>,
 }
@@ -76,10 +118,14 @@ fn canonical(path: &Path) -> PathBuf {
     path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
 }
 
-impl Loader {
+impl Loader<'_> {
     /// Read and parse one file. `origin` is the item that asked for it.
     fn read(&mut self, path: &Path, origin: Option<Span>) -> Option<ast::File> {
-        let text = match std::fs::read_to_string(path) {
+        let read = match self.overlay.get(path) {
+            Some(text) => Ok(text.to_string()),
+            None => std::fs::read_to_string(path),
+        };
+        let text = match read {
             Ok(text) => text,
             Err(e) => {
                 let mut diagnostic = Diagnostic::error(format!("could not read `{}`: {e}", path.display()));
@@ -162,7 +208,7 @@ impl Loader {
                 }
                 ast::Item::Import(import) => {
                     let file_path = dir.join(&import.path.node);
-                    if !file_path.is_file() {
+                    if !self.overlay.is_file(&file_path) {
                         self.diagnostics.push(
                             Diagnostic::error(format!("imported file `{}` not found", import.path.node))
                                 .with_label(import.path.span, "no such file")
@@ -199,7 +245,7 @@ impl Loader {
                 decl.name.span,
             ),
         };
-        if let Some(found) = candidates.iter().find(|c| c.is_file()) {
+        if let Some(found) = candidates.iter().find(|c| self.overlay.is_file(c)) {
             return Some(found.clone());
         }
         let mut diagnostic =

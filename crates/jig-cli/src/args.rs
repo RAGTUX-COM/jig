@@ -54,6 +54,9 @@ pub enum Action {
     Show(Vec<String>),
     /// `--ui`: serve the web UI.
     Ui { port: Option<u16>, open: bool },
+    /// `--lsp`: serve diagnostics to an editor over the Language Server
+    /// Protocol. Needs no jigfile: each document finds its own.
+    Lsp,
     /// `--completions <SHELL>`: print the completion script for this
     /// (validated) shell; see [`render_completion_script`](crate::render_completion_script).
     Completions(String),
@@ -82,6 +85,8 @@ pub struct EarlyArgs {
     pub init: bool,
     /// `--completions`.
     pub completions: bool,
+    /// `--lsp`.
+    pub lsp: bool,
     /// A module or recipe name follows the options.
     pub has_target: bool,
     /// This is a `--complete` callback from a completion script. `file` is
@@ -92,10 +97,10 @@ pub struct EarlyArgs {
 
 impl EarlyArgs {
     /// True when the request can be served even though no jigfile could be
-    /// loaded: `--version`, `--init`, `--completions`, or help for jig
-    /// itself. Load errors need not be fatal in that case.
+    /// loaded: `--version`, `--init`, `--completions`, `--lsp`, or help for
+    /// jig itself. Load errors need not be fatal in that case.
     pub fn standalone(&self) -> bool {
-        self.complete || self.version || self.init || self.completions || (self.help && !self.has_target)
+        self.complete || self.version || self.init || self.completions || self.lsp || (self.help && !self.has_target)
     }
 }
 
@@ -136,6 +141,7 @@ fn scan_early(args: &[OsString]) -> EarlyArgs {
         globals::VERSION => early.version = true,
         globals::INIT => early.init = true,
         globals::COMPLETIONS => early.completions = true,
+        globals::LSP => early.lsp = true,
         _ => {}
     };
     while let Some(arg) = args.next() {
@@ -289,6 +295,7 @@ pub fn parse(argv: &[OsString], schema: Option<&Schema>, ctx: &Context) -> Resul
         (show.is_some(), globals::SHOW),
         (flag(globals::DUMP), globals::DUMP),
         (flag(globals::UI), globals::UI),
+        (flag(globals::LSP), globals::LSP),
         (completions.is_some(), globals::COMPLETIONS),
         (flag(globals::INIT), globals::INIT),
     ]
@@ -329,6 +336,10 @@ pub fn parse(argv: &[OsString], schema: Option<&Schema>, ctx: &Context) -> Resul
     if flag(globals::INIT) {
         no_arguments(globals::INIT)?;
         return Ok(Action::Init);
+    }
+    if flag(globals::LSP) {
+        no_arguments(globals::LSP)?;
+        return Ok(Action::Lsp);
     }
     if let Some(shell) = completions {
         no_arguments(globals::COMPLETIONS)?;

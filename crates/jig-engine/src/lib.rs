@@ -20,7 +20,7 @@ mod suggest;
 
 pub use args::ArgumentError;
 pub use exec::StdioMode;
-pub use load::find_jigfile;
+pub use load::{Overlay, find_jigfile};
 pub use project::{LoadError, Project, RunOptions};
 
 /// Parse one source file with `jig-syntax`.

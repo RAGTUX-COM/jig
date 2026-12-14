@@ -717,6 +717,7 @@ fn mode_after(global: &GlobalOpt, mode: Mode) -> Mode {
         globals::LIST => Mode::List,
         globals::DUMP
         | globals::UI
+        | globals::LSP
         | globals::INIT
         | globals::COMPLETIONS
         | globals::VERSION
